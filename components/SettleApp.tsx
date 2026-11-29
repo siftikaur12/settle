@@ -29,7 +29,7 @@ const TABS: { id: Tab; step: string; label: string; icon: React.ReactNode }[] = 
   { id: "tax", step: "4", label: "IHT Engine", icon: <Calculator className="h-4 w-4" /> },
   { id: "actions", step: "5", label: "Action Centre", icon: <Send className="h-4 w-4" /> },
   { id: "probate", step: "6", label: "Probate Pack", icon: <FileCheck2 className="h-4 w-4" /> },
-  { id: "accounts", step: "7", label: "Accounts & Timeline", icon: <Landmark className="h-4 w-4" /> },
+  { id: "accounts", step: "7", label: "Accounts", icon: <Landmark className="h-4 w-4" /> },
 ];
 
 type Gate = { kind: "loading" } | { kind: "auth" } | { kind: "guest" } | { kind: "account"; account: Account; editing?: boolean };
@@ -195,7 +195,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate, presenter, onToggl
           </div>
         </div>
         {view === "executor" && (
-          <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-6">
+          <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-6 [scrollbar-width:none]">
             {TABS.map((t) => {
               const ok = unlocked(t.id);
               const active = tab === t.id;

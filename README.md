@@ -28,10 +28,30 @@ Built for a live hackathon demo: all state is in-memory, no database or API keys
 6. **Action Centre** — Barclays “close now” banner (Barclays needs a grant above £50,000 across sole accounts — barclays.co.uk/bereavement, checked Nov 2026). **Send all**, then:
    - **Simulate Aviva Email Reply** → +£31,400, headroom falls to £18,150.
    - **Simulate Scottish Widows Reply** → it's a £40,000 life policy not written in trust → the estate now owes IHT (about £6,656 with the demo funeral and bills deducted), due by 31 March 2027.
-7. **Probate Pack** — draft IHT400 summary, schedule checklist (IHT402–IHT435), IHT403 gifts, IHT406 accounts and a pre-filled PA1P / PA1A probate application. **Print / save as PDF**.
-8. Toggle **Beneficiary view** for the read-only family status page.
+7. **Smart actions** — Direct Payment Scheme (IHT423) to pay the tax from frozen accounts; NS&I (over £5,000) needs the grant while Barclays doesn't.
+8. **Probate Pack** — draft IHT400 summary, schedule checklist (IHT402–IHT435), IHT403 gifts, IHT406 accounts and a pre-filled PA1P / PA1A probate application. **Print / save as PDF**.
+9. **Accounts** — draft estate accounts, distribution by beneficiary share (after the will question) and an executor deadline timeline. **Ask Settle** (bottom left) answers what-ifs using the tax engine.
+10. Toggle **Beneficiary view** for the read-only family status page.
 
 The ↺ button in the header resets the demo.
+
+## AI (optional, needs an API key)
+
+Set one of `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` (optionally `AI_PROVIDER`, `AI_MODEL`) and restart. Defaults: `gemini-2.5-flash`, `claude-sonnet-4-5`, `gpt-4.1-mini`. All calls go through `lib/ai/llm.ts` (plain `fetch`, no SDKs) and are rate-limited per IP.
+
+| Feature | Route | Guard |
+|---|---|---|
+| Investigation log for the demo case | `/api/ai/investigate` | Every step must cite a document line; steps quoting an amount not on the cited line are discarded. Falls back to `lib/cachedInvestigation.json`, then to the scripted log (labelled SCRIPTED). |
+| Reading uploaded documents | `/api/ai/extract` | Values must appear on the cited line, otherwise left pending. Deterministic rules (`lib/extract.ts`) run first and remain the fallback. |
+| Reading replies (email or pasted) | `/api/ai/reply` | Only used when the rules can't match; the amount must appear verbatim in the email. |
+| Ask Settle chat | `/api/ai/chat` | The model must call the `calculate_iht` tool (the deterministic engine) for every figure. |
+| Letter redrafting | `/api/ai/letter` | Told never to invent references, addresses or amounts. |
+
+The tax engine never uses AI.
+
+## Presenter mode
+
+Open `/?demo` to skip sign-in and the tour. A **Next** bar (or the N / → keys) walks the pitch: load the case → agent log → answer questions → balance sheet → £0 tax → send letters → Aviva reply → Scottish Widows reply → tax due → probate pack → accounts & timeline. Shift+P toggles it.
 
 ## Live estate inbox (real email)
 

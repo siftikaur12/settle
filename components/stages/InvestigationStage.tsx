@@ -31,7 +31,7 @@ export const ASSET_ICON: Record<string, React.ReactNode> = {
 };
 
 export function InvestigationStage() {
-  const { log, logIndex, phase, docs, setDrawer, assets, gifts, revealed, setTab, skipAnimation, estate } = useSettle();
+  const { log, logIndex, phase, docs, setDrawer, assets, gifts, revealed, setTab, skipAnimation, estate, aiRun, isDemo, ai } = useSettle();
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -50,6 +50,19 @@ export function InvestigationStage() {
             <Bot className="h-4 w-4 text-emerald-400" /> Live Agent Investigation Log
           </div>
           <div className="flex items-center gap-3">
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${(isDemo ? aiRun.status === "done" : ai.enabled) ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>
+              {isDemo
+                ? aiRun.status === "done"
+                  ? `AI · ${aiRun.model?.split(":").pop()}${aiRun.note ? " · cached" : ""}`
+                  : aiRun.status === "running"
+                    ? "AI · reasoning…"
+                    : aiRun.status === "failed"
+                      ? "SCRIPTED · no AI key"
+                      : "AI"
+                : ai.enabled
+                  ? `AI · ${ai.model}`
+                  : "RULES · no AI key"}
+            </span>
             {phase === "running" && (
               <button onClick={skipAnimation} className="text-xs text-slate-400 hover:text-slate-200">
                 Skip ›
