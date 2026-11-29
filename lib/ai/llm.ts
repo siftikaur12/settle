@@ -15,7 +15,19 @@ const DEFAULT_MODEL: Record<Provider, string> = {
 
 const KEY_ENV: Record<Provider, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
 
+function detect(key: string): Provider | null {
+  if (key.startsWith("AIza")) return "gemini";
+  if (key.startsWith("sk-ant-")) return "anthropic";
+  if (key.startsWith("sk-")) return "openai";
+  return null;
+}
+
 export function aiConfig(): { provider: Provider; model: string; key: string } | null {
+  const generic = process.env.AI_API_KEY?.trim();
+  if (generic) {
+    const p = (process.env.AI_PROVIDER as Provider | undefined) ?? detect(generic);
+    if (p) return { provider: p, model: process.env.AI_MODEL || DEFAULT_MODEL[p], key: generic };
+  }
   const forced = process.env.AI_PROVIDER as Provider | undefined;
   const order: Provider[] = forced ? [forced] : ["gemini", "anthropic", "openai"];
   for (const p of order) {

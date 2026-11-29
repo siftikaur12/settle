@@ -37,7 +37,7 @@ The ↺ button in the header resets the demo.
 
 ## AI (optional, needs an API key)
 
-Set one of `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` (optionally `AI_PROVIDER`, `AI_MODEL`) and restart. Defaults: `gemini-2.5-flash`, `claude-sonnet-4-5`, `gpt-4.1-mini`. All calls go through `lib/ai/llm.ts` (plain `fetch`, no SDKs) and are rate-limited per IP.
+Set `AI_API_KEY` (provider detected from the prefix) or one of `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` (optionally `AI_PROVIDER`, `AI_MODEL`) and restart. Defaults: `gemini-2.5-flash`, `claude-sonnet-4-5`, `gpt-4.1-mini`. All calls go through `lib/ai/llm.ts` (plain `fetch`, no SDKs) and are rate-limited per IP.
 
 | Feature | Route | Guard |
 |---|---|---|
