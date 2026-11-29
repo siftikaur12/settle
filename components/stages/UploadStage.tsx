@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Image as ImageIcon, Play, Sparkles, Upload, X, House, Users, Eye } from "lucide-react";
+import { FileText, Image as ImageIcon, Play, Sparkles, Upload, X, House, Users, Eye, Plus, Gift, Landmark, Trash2 } from "lucide-react";
 import { useSettle, type MaritalStatus } from "../store";
+import type { AssetCategory } from "@/lib/taxEngine";
 import { Card, CardHeader } from "../ui";
-import { gbp } from "@/lib/format";
+import { gbp, ukDate } from "@/lib/format";
 
 export function UploadStage() {
-  const { docs, loadDemo, addUploads, removeDoc, setDrawer, runInvestigation, demoLoaded, phase, pushToast } = useSettle();
+  const { docs, loadDemo, addUploads, removeDoc, setDrawer, runInvestigation, demoLoaded, phase, pushToast, isDemo, canInvestigate } = useSettle();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -21,6 +22,7 @@ export function UploadStage() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
       <div className="space-y-6">
+        {isDemo ? (
         <button
           onClick={loadDemo}
           className="group relative w-full overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 p-6 text-left text-white shadow-lg shadow-emerald-900/20 transition hover:shadow-xl hover:shadow-emerald-900/30"
@@ -38,6 +40,9 @@ export function UploadStage() {
             </div>
           </div>
         </button>
+        ) : (
+          <ManualEntry />
+        )}
 
         <div
           onDragOver={(e) => {
@@ -74,7 +79,7 @@ export function UploadStage() {
         <Card>
           <CardHeader icon={<FileText className="h-4 w-4" />} title="Estate documents" subtitle={`${docs.length} file(s) — click to preview`} />
           {docs.length === 0 ? (
-            <div className="px-5 py-8 text-center text-sm text-slate-400">No documents yet. Load the demo case or upload files.</div>
+            <div className="px-5 py-8 text-center text-sm text-slate-400">{isDemo ? "No documents yet. Load the demo case or upload files." : "No documents yet. Upload statements, policy letters or payslips (optional)."}</div>
           ) : (
             <ul className="divide-y divide-slate-100">
               {docs.map((d) => (
@@ -104,13 +109,18 @@ export function UploadStage() {
       <div className="space-y-6">
         <EstateInputsPanel />
         <button
-          disabled={docs.length === 0 || phase === "running"}
+          disabled={!canInvestigate || phase === "running"}
           onClick={runInvestigation}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
         >
           <Play className="h-5 w-5" /> Run Agent Investigation
         </button>
-        {!demoLoaded && docs.length > 0 && (
+        {!canInvestigate && (
+          <p className="text-center text-xs text-slate-500">
+            {isDemo ? "Load the Margaret Hale demo case or upload a document to start." : "Add at least one asset, gift or document to start the investigation."}
+          </p>
+        )}
+        {isDemo && !demoLoaded && docs.length > 0 && (
           <p className="text-center text-xs text-slate-500">Uploaded files are previewable and queued for manual review in this demo build.</p>
         )}
       </div>
@@ -119,10 +129,10 @@ export function UploadStage() {
 }
 
 export function EstateInputsPanel({ compact = false }: { compact?: boolean }) {
-  const { inputs, setInputs } = useSettle();
+  const { inputs, setInputs, isDemo, estate } = useSettle();
   return (
     <Card>
-      <CardHeader icon={<House className="h-4 w-4" />} title="Estate Property & Family Inputs" subtitle={compact ? undefined : "Pre-filled for Margaret Hale — editable"} />
+      <CardHeader icon={<House className="h-4 w-4" />} title="Estate Property & Family Inputs" subtitle={compact ? undefined : `Pre-filled for ${estate.name} — editable`} />
       <div className="space-y-4 px-5 py-4 text-sm">
         <label className="block">
           <span className="font-medium text-slate-700">Main residence value</span>
@@ -134,6 +144,20 @@ export function EstateInputsPanel({ compact = false }: { compact?: boolean }) {
               step={5000}
               value={inputs.residenceValue}
               onChange={(e) => setInputs({ ...inputs, residenceValue: Math.max(0, Number(e.target.value) || 0) })}
+              className="w-full rounded-lg bg-transparent px-2 py-2 outline-none"
+            />
+          </div>
+        </label>
+        <label className="block">
+          <span className="font-medium text-slate-700">Liabilities (debts, funeral costs)</span>
+          <div className="mt-1 flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+            <span className="pl-3 text-slate-500">£</span>
+            <input
+              type="number"
+              min={0}
+              step={500}
+              value={inputs.liabilities}
+              onChange={(e) => setInputs({ ...inputs, liabilities: Math.max(0, Number(e.target.value) || 0) })}
               className="w-full rounded-lg bg-transparent px-2 py-2 outline-none"
             />
           </div>
@@ -172,7 +196,7 @@ export function EstateInputsPanel({ compact = false }: { compact?: boolean }) {
                   }`}
                 >
                   {gbp(v)}
-                  <div className="text-[11px] font-normal text-slate-500">{v === 0 ? "Default demo" : "Complex case"}</div>
+                  <div className="text-[11px] font-normal text-slate-500">{v === 0 ? (isDemo ? "Default demo" : "None") : isDemo ? "Complex case" : "Full 100%"}</div>
                 </button>
               ))}
             </div>
@@ -194,5 +218,159 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
       </span>
     </button>
+  );
+}
+
+const CATEGORIES: { id: AssetCategory; label: string }[] = [
+  { id: "bank", label: "Bank account" },
+  { id: "savings", label: "Savings / investments" },
+  { id: "life_policy", label: "Life insurance policy" },
+  { id: "pension", label: "Pension" },
+  { id: "other", label: "Other asset" },
+];
+
+const field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100";
+
+function ManualEntry() {
+  const { manualAssets, manualGifts, addAsset, removeAsset, addGift, removeGift, docs, estate } = useSettle();
+  const [mode, setMode] = useState<"asset" | "gift">("asset");
+  const [a, setA] = useState({ institution: "", label: "", category: "bank" as AssetCategory, value: "", docId: "" });
+  const [g, setG] = useState({ recipient: "", date: "", value: "", reference: "" });
+  const [err, setErr] = useState("");
+
+  const submitAsset = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!a.institution.trim()) return setErr("Enter the institution (e.g. HSBC, Aviva).");
+    addAsset({
+      institution: a.institution.trim(),
+      label: a.label.trim() || CATEGORIES.find((c) => c.id === a.category)!.label,
+      category: a.category,
+      value: a.value === "" ? null : Math.max(0, Number(a.value) || 0),
+      docId: a.docId || undefined,
+    });
+    setA({ institution: "", label: "", category: a.category, value: "", docId: "" });
+    setErr("");
+  };
+  const submitGift = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!g.recipient.trim() || !g.date || !(Number(g.value) > 0)) return setErr("Enter the recipient, date and amount of the gift.");
+    if (g.date > estate.dateOfDeath) return setErr("Gift date must be before the date of death.");
+    addGift({ recipient: g.recipient.trim(), date: g.date, value: Number(g.value), reference: g.reference.trim() });
+    setG({ recipient: "", date: "", value: "", reference: "" });
+    setErr("");
+  };
+
+  return (
+    <Card>
+      <CardHeader
+        icon={<Landmark className="h-4 w-4" />}
+        title="Known assets & lifetime gifts"
+        subtitle="Add what you know. Leave the value blank if it's unknown and Settle drafts a valuation letter."
+      />
+      <div className="px-5 pt-4">
+        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+          {(["asset", "gift"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => {
+                setMode(m);
+                setErr("");
+              }}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition ${mode === m ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+            >
+              {m === "asset" ? <Landmark className="h-3.5 w-3.5" /> : <Gift className="h-3.5 w-3.5" />}
+              {m === "asset" ? "Add asset" : "Add gift"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {mode === "asset" ? (
+        <form onSubmit={submitAsset} className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-2">
+          <label>
+            <span className="font-medium text-slate-700">Institution</span>
+            <input value={a.institution} onChange={(e) => setA({ ...a, institution: e.target.value })} placeholder="e.g. HSBC" className={field} />
+          </label>
+          <label>
+            <span className="font-medium text-slate-700">Type</span>
+            <select value={a.category} onChange={(e) => setA({ ...a, category: e.target.value as AssetCategory })} className={field}>
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="font-medium text-slate-700">Description / reference</span>
+            <input value={a.label} onChange={(e) => setA({ ...a, label: e.target.value })} placeholder="e.g. Current account ****1234" className={field} />
+          </label>
+          <label>
+            <span className="font-medium text-slate-700">Value at date of death</span>
+            <input type="number" min={0} step="0.01" value={a.value} onChange={(e) => setA({ ...a, value: e.target.value })} placeholder="Unknown" className={field} />
+          </label>
+          <label className="sm:col-span-2">
+            <span className="font-medium text-slate-700">Evidence document (optional)</span>
+            <select value={a.docId} onChange={(e) => setA({ ...a, docId: e.target.value })} className={field}>
+              <option value="">{docs.length ? "None" : "Upload a document below to link it"}</option>
+              {docs.map((d) => (
+                <option key={d.id} value={d.id}>{d.fileName}</option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 sm:col-span-2">
+            <Plus className="h-4 w-4" /> Add asset
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={submitGift} className="grid gap-3 px-5 py-4 text-sm sm:grid-cols-2">
+          <label>
+            <span className="font-medium text-slate-700">Recipient</span>
+            <input value={g.recipient} onChange={(e) => setG({ ...g, recipient: e.target.value })} placeholder="e.g. Sarah Smith" className={field} />
+          </label>
+          <label>
+            <span className="font-medium text-slate-700">Date of gift</span>
+            <input type="date" max={estate.dateOfDeath} value={g.date} onChange={(e) => setG({ ...g, date: e.target.value })} className={field} />
+          </label>
+          <label>
+            <span className="font-medium text-slate-700">Amount</span>
+            <input type="number" min={0} step="0.01" value={g.value} onChange={(e) => setG({ ...g, value: e.target.value })} placeholder="£" className={field} />
+          </label>
+          <label>
+            <span className="font-medium text-slate-700">Reference (optional)</span>
+            <input value={g.reference} onChange={(e) => setG({ ...g, reference: e.target.value })} placeholder="e.g. Wedding gift" className={field} />
+          </label>
+          <button type="submit" className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 sm:col-span-2">
+            <Plus className="h-4 w-4" /> Add gift
+          </button>
+        </form>
+      )}
+      {err && <p className="px-5 pb-3 text-sm text-rose-600">{err}</p>}
+      {(manualAssets.length > 0 || manualGifts.length > 0) && (
+        <ul className="divide-y divide-slate-100 border-t border-slate-100">
+          {manualAssets.map((x) => (
+            <li key={x.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+              <Landmark className="h-4 w-4 text-slate-400" />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium text-slate-900">{x.institution}</span> <span className="text-slate-500">— {x.label}</span>
+              </span>
+              <span className="font-semibold tabular-nums text-slate-900">{x.value === null ? <span className="font-normal text-amber-700">Pending</span> : gbp(x.value)}</span>
+              <button onClick={() => removeAsset(x.id)} title="Remove" className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
+          {manualGifts.map((x) => (
+            <li key={x.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+              <Gift className="h-4 w-4 text-fuchsia-500" />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium text-slate-900">Gift to {x.recipient}</span> <span className="text-slate-500">— {ukDate(x.date)}</span>
+              </span>
+              <span className="font-semibold tabular-nums text-slate-900">{gbp(x.value)}</span>
+              <button onClick={() => removeGift(x.id)} title="Remove" className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

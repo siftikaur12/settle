@@ -213,13 +213,22 @@ export const DEMO_ASSETS: EstateAsset[] = [
   { id: "midlands", label: "Workplace pension", institution: "Midlands Engineering", category: "pension", value: null, status: "pending", note: "Payslip deduction — trace via Pension Tracing Service", source: { docId: "midlands", snippetId: "pension" } },
 ];
 
-export const DEMO_GIFT = {
+export interface EstateGift {
+  id: string;
+  recipient: string;
+  date: string;
+  value: number;
+  reference: string;
+  source: SourceRef | "executor";
+}
+
+export const DEMO_GIFT: EstateGift = {
   id: "gift-dhale",
   recipient: "D Hale",
   date: "2023-03-12",
   value: 5_000,
   reference: "House deposit help",
-  source: { docId: "barclays", snippetId: "gift" } as SourceRef,
+  source: { docId: "barclays", snippetId: "gift" },
 };
 
 export type LogKind = "read" | "match" | "flag" | "gift" | "info" | "done";
@@ -242,7 +251,7 @@ export const AGENT_LOG: LogEntry[] = [
   { kind: "read", text: "Parsing Midlands_Engineering_Payslip.pdf", detail: "Employee pension contribution £107.00 deducted (2009)", sources: [{ docId: "midlands", snippetId: "pension" }] },
   { kind: "flag", text: "Workplace pension not recorded anywhere else", detail: "Flagged Workplace Pension → task added: Pension Tracing Service search", sources: [{ docId: "midlands", snippetId: "pension" }], reveals: "midlands" },
   { kind: "read", text: "Parsing NSI_Premium_Bonds.pdf", detail: "Holding #44910283 · balance £22,000.00", sources: [{ docId: "nsi", snippetId: "balance" }], reveals: "nsi" },
-  { kind: "gift", text: "Scanning archived transactions for lifetime gifts (7-year lookback)", detail: "12 Mar 2023: £5,000.00 to D Hale, ref \"House deposit help\" → Potentially Exempt Transfer (3.5 yrs before death)", sources: [{ docId: "barclays", snippetId: "gift" }], reveals: "gift" },
+  { kind: "gift", text: "Scanning archived transactions for lifetime gifts (7-year lookback)", detail: "12 Mar 2023: £5,000.00 to D Hale, ref \"House deposit help\" → Potentially Exempt Transfer (3.5 yrs before death)", sources: [{ docId: "barclays", snippetId: "gift" }], reveals: "gift-dhale" },
   { kind: "info", text: "Adding executor-entered main residence £410,000 (passes to direct descendants)", reveals: "property" },
   { kind: "info", text: "No liabilities, mortgages or loans found across 4 documents" },
   { kind: "done", text: "Investigation complete — 6 assets, 1 gift, 0 liabilities. 3 values pending institution replies." },

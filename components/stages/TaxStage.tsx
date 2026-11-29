@@ -8,9 +8,11 @@ import { IHT } from "@/lib/taxEngine";
 import { gbp, ukDate } from "@/lib/format";
 
 export function TaxStage() {
-  const { tax, engineRuns, compareChatbot, setCompareChatbot, setTab, view } = useSettle();
+  const { tax, engineRuns, compareChatbot, setCompareChatbot, setTab, view, estate, isDemo, assets } = useSettle();
   const readOnly = view === "beneficiary";
   const gift = tax.gifts[0];
+  const pensions = assets.filter((a) => a.category === "pension").map((a) => a.institution);
+  const recentGifts = tax.gifts.filter((g) => g.withinSevenYears);
 
   const rows: { label: string; value: string; op?: string; strong?: boolean; note?: string }[] = [
     { label: "Gross estate (confirmed values)", value: gbp(tax.estate.grossEstate) },
@@ -85,8 +87,8 @@ export function TaxStage() {
             </div>
           </Card>
 
-          {gift && (
-            <Card>
+          {recentGifts.map((gift) => (
+            <Card key={gift.id}>
               <CardHeader icon={<Gift className="h-4 w-4" />} title={`Why the ${gbp(gift.value)} gift becomes ${gbp(gift.chargeableValue)} chargeable`} subtitle={`${ukDate(gift.date)} to ${gift.recipient} · ${gift.yearsBeforeDeath} full years before death`} />
               <ol className="space-y-3 px-5 py-4 text-sm">
                 <Step n={1} title="Within the 7-year window → Potentially Exempt Transfer has failed">
@@ -96,7 +98,7 @@ export function TaxStage() {
                   Each tax year allows {gbp(IHT.ANNUAL_EXEMPTION)} of gifts free of IHT.
                 </Step>
                 <Step n={3} title={`Unused allowance carried forward from the previous year: −${gbp(gift.annualExemptionCarriedForward)}`}>
-                  Unused allowance carries forward one year, so up to {gbp(IHT.ANNUAL_EXEMPTION * 2)} was available (assuming no other gifts recorded).
+                  Unused allowance carries forward one year, so up to {gbp(IHT.ANNUAL_EXEMPTION * 2)} was available (earlier gifts in the same years use the allowance first).
                 </Step>
                 <Step n={4} title={`Chargeable value: ${gbp(gift.chargeableValue)}`} done>
                   {gift.chargeableValue === 0
@@ -105,7 +107,7 @@ export function TaxStage() {
                 </Step>
               </ol>
             </Card>
-          )}
+          ))}
         </div>
 
         <div className="space-y-6">
@@ -122,7 +124,7 @@ export function TaxStage() {
                   {r}
                 </li>
               ))}
-              {!tax.excepted.isExcepted && tax.nrb.transferred === 0 && (
+              {!tax.excepted.isExcepted && tax.nrb.transferred === 0 && estate.isDemo && (
                 <li className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
                   Try the £325,000 transferred spouse NRB toggle → threshold doubles to £650,000.
                 </li>
@@ -138,8 +140,10 @@ export function TaxStage() {
               <div>
                 <div className="font-semibold text-violet-900">April 2027 pension rule alert</div>
                 <p className="text-violet-900/80">
-                  {tax.pensionRule.note} Margaret died on 14 Sep 2026, so the Scottish Widows and Midlands pensions are{" "}
-                  <strong>{tax.pensionRule.deathBeforeInclusionDate ? "excluded" : "included"}</strong>. Had she died on or after 6 April 2027, they would count towards the estate and could push it over the threshold.
+                  {tax.pensionRule.note} {estate.firstName} died on {ukDate(estate.dateOfDeath)}, so{" "}
+                  {pensions.length ? `the ${pensions.join(" and ")} pension${pensions.length === 1 ? " is" : "s are"}` : "any unused pension funds are"}{" "}
+                  <strong>{tax.pensionRule.deathBeforeInclusionDate ? "excluded" : "included"}</strong>.
+                  {tax.pensionRule.deathBeforeInclusionDate && " Had the death been on or after 6 April 2027, they would count towards the estate and could push it over the threshold."}
                 </p>
               </div>
             </div>
@@ -153,6 +157,7 @@ export function TaxStage() {
         </div>
       </div>
 
+      {isDemo && (
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -198,6 +203,7 @@ export function TaxStage() {
           </div>
         )}
       </Card>
+      )}
 
       {!readOnly && (
         <button onClick={() => setTab("actions")} className="ml-auto flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow hover:bg-emerald-700">

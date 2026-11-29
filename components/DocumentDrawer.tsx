@@ -7,7 +7,7 @@ import { DocumentView } from "./DocumentView";
 import { gbp } from "@/lib/format";
 
 export function DocumentDrawer() {
-  const { drawer, setDrawer, docs, inputs } = useSettle();
+  const { drawer, setDrawer, docs, inputs, assets } = useSettle();
   useEffect(() => {
     if (!drawer) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(null);
@@ -18,6 +18,7 @@ export function DocumentDrawer() {
 
   const isExecutor = "executor" in drawer;
   const doc = !isExecutor ? docs.find((d) => d.id === drawer.docId) : undefined;
+  const manual = isExecutor && drawer.assetId && drawer.assetId !== "property" ? assets.find((a) => a.id === drawer.assetId) : undefined;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -34,11 +35,20 @@ export function DocumentDrawer() {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-6">
-          {isExecutor && (
+          {manual && (
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700">
+              <p className="mb-2 font-semibold text-slate-900">Executor-entered asset</p>
+              <p>{manual.institution} — {manual.label}</p>
+              <p>Value: <strong>{manual.value === null ? "Pending institution reply" : gbp(manual.value)}</strong></p>
+              <p className="mt-3 text-xs text-slate-500">No supporting document linked. Upload a statement and link it when adding the asset for a cited source.</p>
+            </div>
+          )}
+          {isExecutor && !manual && (
             <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700">
               <p className="mb-2 font-semibold text-slate-900">Estate Property &amp; Family Inputs</p>
               <p>Main residence value entered by the executor: <strong>{gbp(inputs.residenceValue)}</strong></p>
               <p>Passing to direct descendants: <strong>{inputs.passesToDescendants ? "Yes" : "No"}</strong></p>
+              <p>Liabilities (debts, funeral costs): <strong>{gbp(inputs.liabilities)}</strong></p>
               <p className="mt-3 text-xs text-slate-500">Executor-provided values should be supported by a professional valuation for HMRC.</p>
             </div>
           )}

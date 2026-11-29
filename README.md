@@ -4,8 +4,17 @@ Settle reads an estate's paperwork, connects clues across documents to find hidd
 
 Built for a live hackathon demo: all state is in-memory, no database or API keys required.
 
+## Getting in
+
+- **Continue as guest:** one click from the sign-in screen opens the Margaret Hale demo case.
+- **Create account:** sign up, then fill in the estate details: the person who died, date of death, home, executor and beneficiaries. On the Documents tab, add known assets (leave the value blank if unknown), lifetime gifts and documents, then run the agent. Letters are generated for each institution. **Log reply** records a confirmed value and re-runs the tax engine.
+- Accounts, estate details and entered assets are stored in the browser's `localStorage` (no database, demo only). Uploaded files stay in memory.
+- A carousel explains the workflow on first visit. Reopen it any time with **How it works**.
+- Tabs unlock step by step. Clicking a locked tab explains what to do next and offers a one-click shortcut.
+
 ## Demo script (≈3 minutes)
 
+0. On the sign-in screen click **Continue as guest**.
 1. **Documents** — click **Load Margaret Hale Demo Case (4 Files)**. Click any file to preview it. (Real PDF/image drag-and-drop also works.)
 2. **Run Agent Investigation** — the live log parses each file and cross-matches:
    - £42/mo Barclays DD ↔ Aviva letter → active life policy (value pending)
@@ -56,6 +65,8 @@ npm run build   # production build
 ```
 app/                    Next.js entry (page.tsx renders the client app)
 components/store.tsx    In-memory state, agent log animation, reply simulator
+components/AuthScreen.tsx, EstateSetup.tsx, Onboarding.tsx   Sign-in / guest, estate setup form, how-it-works carousel
+lib/estate.ts, lib/session.ts   Estate profile, generic letters, localStorage accounts
 components/stages/      Documents, Agent Log, Balance Sheet, IHT Engine, Action Centre
 components/             Document drawer, beneficiary view, shared UI
 lib/taxEngine.ts        Deterministic IHT rules engine

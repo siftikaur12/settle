@@ -1,58 +1,32 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { BadgeCheck, ChevronDown, Clock, Copy, Download, Inbox, LoaderCircle, Mail, Send, Zap, CircleCheck } from "lucide-react";
 import { useSettle, type LetterStatus } from "../store";
 import { Card, CardHeader, Pill } from "../ui";
-import { buildLetters, DECEASED, ESTATE_EMAIL, type LetterSpec } from "@/lib/demoData";
+import type { LetterSpec } from "@/lib/demoData";
+import { letterText } from "@/lib/estate";
 import { gbp } from "@/lib/format";
 
 export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Verified" };
 
-export function letterText(l: LetterSpec) {
-  return [
-    `From: ${DECEASED.executor}, Executor — Estate of the late Margaret Hale`,
-    `Reply-To: ${ESTATE_EMAIL}`,
-    "",
-    `${l.department}`,
-    ...l.addressLines,
-    "",
-    l.date,
-    "",
-    `Our ref: Estate of Margaret Hale (deceased) · Your ref: ${l.reference}`,
-    "",
-    `Re: ${l.subject}`,
-    "",
-    "Dear Sir or Madam,",
-    "",
-    ...l.body.flatMap((p) => [p, ""]),
-    `Please reply to ${ESTATE_EMAIL}.`,
-    "",
-    "Yours faithfully,",
-    "",
-    DECEASED.executor,
-    "Executor of the Estate of Mrs Margaret Hale",
-    "",
-    "Enc: Certified copy of death certificate",
-  ].join("\n");
-}
-
 export function ActionCentre() {
-  const { letterStatus, sendAllLetters, simulateAvivaReply, inbox, assets, tax, engineRuns } = useSettle();
-  const letters = useMemo(() => buildLetters(new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })), []);
+  const { letterStatus, letters, sendAllLetters, simulateAvivaReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo } = useSettle();
+  const [replyFor, setReplyFor] = useState<string | null>(null);
+  const [replyValue, setReplyValue] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const barclays = assets.find((a) => a.id === "barclays");
+  const barclays = isDemo ? assets.find((a) => a.id === "barclays") : undefined;
   const anyReady = Object.values(letterStatus).some((s) => s === "ready");
   const avivaBusy = inbox.some((e) => e.stage !== "processed");
 
   const copy = async (l: LetterSpec) => {
-    await navigator.clipboard?.writeText(letterText(l));
+    await navigator.clipboard?.writeText(letterText(l, estate));
     setCopied(l.id);
     setTimeout(() => setCopied(null), 1500);
   };
   const download = (l: LetterSpec) => {
-    const url = URL.createObjectURL(new Blob([letterText(l)], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([letterText(l, estate)], { type: "text/plain" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: `Settle_${l.id}_notification.txt` });
     a.click();
     URL.revokeObjectURL(url);
@@ -77,18 +51,19 @@ export function ActionCentre() {
           <CardHeader
             icon={<Mail className="h-4 w-4" />}
             title="Notification & valuation letters"
-            subtitle={`5 letters · Reply-To: ${ESTATE_EMAIL}`}
+            subtitle={`${letters.length} letter${letters.length === 1 ? "" : "s"} · Reply-To: ${estate.email}`}
             right={
               <button
                 disabled={!anyReady}
                 onClick={sendAllLetters}
                 className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-500"
               >
-                <Send className="h-4 w-4" /> {anyReady ? "Send all 5" : "Sent"}
+                <Send className="h-4 w-4" /> {anyReady ? `Send all ${letters.filter((l) => letterStatus[l.id] === "ready").length}` : "Sent"}
               </button>
             }
           />
           <ul className="divide-y divide-slate-100">
+            {letters.length === 0 && <li className="px-5 py-10 text-center text-sm text-slate-400">No letters to draft yet. Add bank accounts, policies or pensions on the Documents tab.</li>}
             {letters.map((l) => {
               const status = letterStatus[l.id];
               const asset = assets.find((a) => a.id === l.assetId);
@@ -108,7 +83,42 @@ export function ActionCentre() {
                       {STATUS_LABEL[status]}
                     </Pill>
                   </div>
-                  {l.id === "aviva" && status !== "verified" && (
+                  {!isDemo && status !== "verified" && asset && (
+                    <div className="px-5 pb-3 pl-12">
+                      {replyFor === l.id ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const v = Number(replyValue);
+                            if (!Number.isFinite(v) || v < 0 || replyValue === "") return;
+                            recordReply(l.id, v);
+                            setReplyFor(null);
+                            setReplyValue("");
+                          }}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <span className="text-sm text-slate-600">Value confirmed by {l.institution}:</span>
+                          <div className="flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-emerald-500">
+                            <span className="pl-2 text-sm text-slate-500">£</span>
+                            <input autoFocus type="number" min={0} step="0.01" value={replyValue} onChange={(e) => setReplyValue(e.target.value)} className="w-32 bg-transparent px-2 py-1.5 text-sm outline-none" />
+                          </div>
+                          <button type="submit" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Save reply</button>
+                          <button type="button" onClick={() => setReplyFor(null)} className="text-sm text-slate-500 hover:text-slate-800">Cancel</button>
+                        </form>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setReplyFor(l.id);
+                            setReplyValue(asset.value !== null ? String(asset.value) : "");
+                          }}
+                          className="flex items-center gap-2 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                        >
+                          <Inbox className="h-4 w-4" /> Log reply from {l.institution}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {isDemo && l.id === "aviva" && status !== "verified" && (
                     <div className="px-5 pb-3 pl-12">
                       <button
                         onClick={simulateAvivaReply}
@@ -123,7 +133,7 @@ export function ActionCentre() {
                   {open === l.id && (
                     <div className="border-t border-slate-100 bg-slate-50 px-5 py-4">
                       <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 font-serif text-[13px] leading-relaxed text-slate-800">
-                        {letterText(l)}
+                        {letterText(l, estate)}
                       </pre>
                       <div className="mt-3 flex gap-2">
                         <button onClick={() => copy(l)} className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
@@ -143,7 +153,7 @@ export function ActionCentre() {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader icon={<Inbox className="h-4 w-4" />} title="Estate inbox" subtitle={ESTATE_EMAIL} />
+            <CardHeader icon={<Inbox className="h-4 w-4" />} title="Estate inbox" subtitle={estate.email} />
             {inbox.length === 0 ? (
               <div className="px-5 py-10 text-center text-sm text-slate-400">No replies yet. Institutions reply here; the agent reads and reconciles them automatically.</div>
             ) : (
@@ -162,8 +172,8 @@ export function ActionCentre() {
                     </div>
                     <ol className="mt-3 space-y-1.5 text-xs">
                       <AgentStep done={e.stage !== "arriving"} active={e.stage === "arriving"}>Email received at estate address</AgentStep>
-                      <AgentStep done={e.stage === "processed"} active={e.stage === "parsing"}>Extracted: Aviva policy AV-8849201 · payout £31,400.00 · payable to estate</AgentStep>
-                      <AgentStep done={e.stage === "processed"} active={false}>Balance sheet updated (+£31,400) · Aviva marked Verified</AgentStep>
+                      <AgentStep done={e.stage === "processed"} active={e.stage === "parsing"}>{e.summary}</AgentStep>
+                      <AgentStep done={e.stage === "processed"} active={false}>Balance sheet updated (+{gbp(e.delta)}) · {e.institution} marked Verified</AgentStep>
                       <AgentStep done={e.stage === "processed"} active={false}>
                         Tax engine re-run #{engineRuns.count}: IHT due {gbp(tax.totalTax)} · headroom {gbp(tax.headroom)}
                       </AgentStep>
@@ -177,6 +187,7 @@ export function ActionCentre() {
           <Card>
             <CardHeader icon={<Clock className="h-4 w-4" />} title="Institution tracker" />
             <ul className="divide-y divide-slate-100 text-sm">
+              {letters.length === 0 && <li className="px-5 py-6 text-center text-slate-400">No institutions yet — add assets on the Documents tab.</li>}
               {letters.map((l) => (
                 <li key={l.id} className="flex items-center justify-between px-5 py-2.5">
                   <span className="text-slate-700">{l.institution.split(" / ")[0]}</span>

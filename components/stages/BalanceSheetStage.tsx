@@ -7,7 +7,7 @@ import { ASSET_ICON } from "./InvestigationStage";
 import { gbp, ukDate } from "@/lib/format";
 
 export function BalanceSheetStage() {
-  const { assets, gifts, setDrawer, tax, flashAsset, setTab, view } = useSettle();
+  const { assets, gifts, setDrawer, tax, flashAsset, setTab, view, inputs, docs, isDemo } = useSettle();
   const readOnly = view === "beneficiary";
   const known = assets.reduce((s, a) => s + (a.value ?? 0), 0);
   const pending = assets.filter((a) => a.value === null).length;
@@ -18,7 +18,7 @@ export function BalanceSheetStage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Confirmed assets" value={gbp(known)} />
         <Stat label="Values pending" value={`${pending} item${pending === 1 ? "" : "s"}`} tone="amber" />
-        <Stat label="Liabilities" value={gbp(0)} />
+        <Stat label="Liabilities" value={gbp(inputs.liabilities)} />
       </div>
 
       <Card>
@@ -36,6 +36,11 @@ export function BalanceSheetStage() {
             </thead>
             <tbody>
               <SectionRow label="Assets" />
+              {assets.length === 0 && (
+                <tr className="border-b border-slate-100">
+                  <td colSpan={5} className="px-5 py-3 text-slate-500">No assets recorded yet</td>
+                </tr>
+              )}
               {assets.map((a) => (
                 <tr key={a.id} className={`border-b border-slate-100 transition-colors duration-700 ${flashAsset === a.id ? "bg-emerald-100" : "hover:bg-slate-50"}`}>
                   <td className="px-5 py-3">
@@ -57,21 +62,28 @@ export function BalanceSheetStage() {
                     {a.value === null ? <span className="font-normal text-amber-700">[Pending]</span> : gbp(a.value)}
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <SourceBadge onClick={() => setDrawer(a.source === "executor" ? { executor: true } : a.source)} />
+                    <SourceBadge onClick={() => setDrawer(a.source === "executor" ? { executor: true, assetId: a.id } : a.source)} />
                   </td>
                 </tr>
               ))}
               <SectionRow label="Liabilities" />
               <tr className="border-b border-slate-100">
-                <td className="px-5 py-3 text-slate-600">No mortgages, loans or debts found across 4 documents</td>
-                <td className="px-3 py-3"><Pill tone="confirmed">Checked</Pill></td>
+                <td className="px-5 py-3 text-slate-600">
+                  {isDemo ? `No mortgages, loans or debts found across ${docs.length} documents` : inputs.liabilities > 0 ? "Debts and funeral costs (executor-entered)" : "No liabilities recorded"}
+                </td>
+                <td className="px-3 py-3"><Pill tone="confirmed">{isDemo ? "Checked" : "Executor"}</Pill></td>
                 <td />
-                <td className="px-3 py-3 text-right font-semibold tabular-nums">{gbp(0)}</td>
+                <td className="px-3 py-3 text-right font-semibold tabular-nums">{gbp(inputs.liabilities)}</td>
                 <td className="px-5 py-3 text-right">
-                  <SourceBadge onClick={() => setDrawer({ docId: "barclays" })} />
+                  <SourceBadge onClick={() => setDrawer(isDemo ? { docId: "barclays" } : { executor: true })} />
                 </td>
               </tr>
               <SectionRow label="Lifetime gifts (7-year lookback)" />
+              {gifts.length === 0 && (
+                <tr className="border-b border-slate-100">
+                  <td colSpan={5} className="px-5 py-3 text-slate-500">No lifetime gifts recorded</td>
+                </tr>
+              )}
               {gifts.map((g) => {
                 const r = tax.gifts.find((x) => x.id === g.id);
                 return (
@@ -81,15 +93,15 @@ export function BalanceSheetStage() {
                         <Gift className="h-4 w-4 text-fuchsia-600" />
                         <div>
                           <div className="font-medium text-slate-900">Gift to {g.recipient}</div>
-                          <div className="text-xs text-slate-500">{ukDate(g.date)} · “{g.reference}”</div>
+                          <div className="text-xs text-slate-500">{ukDate(g.date)}{g.reference ? ` · “${g.reference}”` : ""}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-3"><Pill tone="confirmed">PET</Pill></td>
+                    <td className="px-3 py-3"><Pill tone={r?.withinSevenYears ? "confirmed" : "excluded"}>{r?.withinSevenYears ? "PET" : "Exempt (7+ yrs)"}</Pill></td>
                     <td className="px-3 py-3 text-xs text-slate-600">Chargeable after exemptions: <strong>{gbp(r?.chargeableValue ?? 0)}</strong></td>
                     <td className="px-3 py-3 text-right font-semibold tabular-nums">{gbp(g.value)}</td>
                     <td className="px-5 py-3 text-right">
-                      <SourceBadge onClick={() => setDrawer(g.source)} />
+                      <SourceBadge onClick={() => setDrawer(g.source === "executor" ? { executor: true } : g.source)} />
                     </td>
                   </tr>
                 );

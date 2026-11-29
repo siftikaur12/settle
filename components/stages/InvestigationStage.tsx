@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useSettle } from "../store";
 import { Card, CardHeader, Pill } from "../ui";
-import { DEMO_GIFT, ESTATE_EMAIL, type LogKind } from "@/lib/demoData";
+import type { LogKind } from "@/lib/demoData";
 import { gbp, ukDate } from "@/lib/format";
 
 const KIND_STYLE: Record<LogKind, { icon: React.ReactNode; color: string; label: string }> = {
@@ -29,7 +29,7 @@ export const ASSET_ICON: Record<string, React.ReactNode> = {
 };
 
 export function InvestigationStage() {
-  const { log, logIndex, phase, docs, setDrawer, assets, revealed, setTab, skipAnimation } = useSettle();
+  const { log, logIndex, phase, docs, setDrawer, assets, gifts, revealed, setTab, skipAnimation, estate } = useSettle();
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -37,6 +37,7 @@ export function InvestigationStage() {
 
   const docName = (id: string) => docs.find((d) => d.id === id)?.fileName.split("_")[0].replace(".pdf", "") ?? id;
   const visibleAssets = assets.filter((a) => revealed.has(a.id));
+  const visibleGifts = gifts.filter((g) => revealed.has(g.id));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
@@ -108,7 +109,7 @@ export function InvestigationStage() {
             </div>
             <div className="min-w-0">
               <div className="text-xs font-medium uppercase tracking-wide text-emerald-800">Inbound agent email for this estate</div>
-              <div className="truncate font-mono text-sm font-semibold text-slate-900">{ESTATE_EMAIL}</div>
+              <div className="truncate font-mono text-sm font-semibold text-slate-900">{estate.email}</div>
             </div>
           </div>
         </Card>
@@ -128,19 +129,19 @@ export function InvestigationStage() {
                 {a.value === null ? <Pill tone="pending">Value pending</Pill> : <span className="text-sm font-semibold text-slate-900">{gbp(a.value)}</span>}
               </li>
             ))}
-            {revealed.has("gift") && (
-              <li className="flex items-center gap-3 bg-fuchsia-50/40 px-5 py-3 animate-[fadeUp_0.35s_ease-out]">
+            {visibleGifts.map((g) => (
+              <li key={g.id} className="flex items-center gap-3 bg-fuchsia-50/40 px-5 py-3 animate-[fadeUp_0.35s_ease-out]">
                 <div className="rounded-lg bg-fuchsia-100 p-2 text-fuchsia-700">
                   <Gift className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-slate-900">Gift to {DEMO_GIFT.recipient} — {ukDate(DEMO_GIFT.date)}</div>
+                  <div className="text-sm font-medium text-slate-900">Gift to {g.recipient} — {ukDate(g.date)}</div>
                   <div className="text-xs text-slate-500">Potentially Exempt Transfer · 7-year rule applies</div>
                 </div>
-                <span className="text-sm font-semibold text-slate-900">{gbp(DEMO_GIFT.value)}</span>
+                <span className="text-sm font-semibold text-slate-900">{gbp(g.value)}</span>
               </li>
-            )}
-            {visibleAssets.length === 0 && !revealed.has("gift") && <li className="px-5 py-8 text-center text-sm text-slate-400">Findings will appear here as the agent works.</li>}
+            ))}
+            {visibleAssets.length === 0 && visibleGifts.length === 0 && <li className="px-5 py-8 text-center text-sm text-slate-400">Findings will appear here as the agent works.</li>}
           </ul>
         </Card>
 
