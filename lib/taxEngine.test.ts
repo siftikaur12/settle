@@ -176,3 +176,83 @@ describe("dates", () => {
     expect(durationText("2023-03-12", "2026-09-14")).toBe("3 years 6 months");
   });
 });
+
+describe("spouse, charity and transferred allowances", () => {
+  const after = (o: Partial<TaxInput> = {}) =>
+    margaret({
+      assets: [
+        { id: "property", label: "Main residence", category: "property", value: 410_000 },
+        { id: "nsi", label: "NS&I", category: "savings", value: 22_000 },
+        { id: "barclays", label: "Barclays", category: "bank", value: 18_450 },
+        { id: "aviva", label: "Aviva", category: "life_policy", value: 31_400 },
+        { id: "sw", label: "Scottish Widows life policy", category: "life_policy", value: 40_000 },
+      ],
+      ...o,
+    });
+
+  it("Margaret owes tax after both policy replies without transferred allowances", () => {
+    expect(calculateIHT(after()).totalTax).toBe(8_740);
+  });
+
+  it("a full transferred RNRB from her late husband wipes the bill out", () => {
+    const r = calculateIHT(after({ transferredRnrb: 175_000 }));
+    expect(r.rnrb.available).toBe(350_000);
+    expect(r.totalTax).toBe(0);
+  });
+
+  it("transferred RNRB is still capped at the value of the home", () => {
+    expect(residenceNilRateBand(500_000, 250_000, true, 175_000).available).toBe(250_000);
+  });
+
+  it("everything to a spouse is exempt and an exempt excepted estate", () => {
+    const r = calculateIHT(after({ toSpouse: Infinity }));
+    expect(r.exemptions.spouse).toBe(521_850);
+    expect(r.totalTax).toBe(0);
+    expect(r.excepted.isExcepted).toBe(true);
+  });
+
+  it("charity legacy of 10% of the baseline cuts the rate to 36%", () => {
+    const r = calculateIHT({
+      dateOfDeath: "2026-09-14",
+      assets: [{ id: "x", label: "Investments", category: "savings", value: 1_000_000 }],
+      liabilities: 0,
+      residence: { value: 0, passesToDirectDescendants: false },
+      transferredNrb: 0,
+      toCharity: 67_500,
+      gifts: [],
+    });
+    expect(r.charity.baseline).toBe(675_000);
+    expect(r.charity.qualifiesForReducedRate).toBe(true);
+    expect(r.estateTax).toBe(218_700);
+  });
+
+  it("charity legacy under 10% keeps the 40% rate", () => {
+    const r = calculateIHT({
+      dateOfDeath: "2026-09-14",
+      assets: [{ id: "x", label: "Investments", category: "savings", value: 1_000_000 }],
+      liabilities: 0,
+      residence: { value: 0, passesToDirectDescendants: false },
+      transferredNrb: 0,
+      toCharity: 50_000,
+      gifts: [],
+    });
+    expect(r.charity.rate).toBe(0.4);
+    expect(r.estateTax).toBe(250_000);
+  });
+});
+
+describe("extra gift exemptions", () => {
+  const withGift = (g: TaxInput["gifts"][number]) => calculateIHT(margaret({ gifts: [g] })).gifts[0];
+  it("small gifts of £250 or less are exempt", () => {
+    expect(withGift({ id: "s", recipient: "A", date: "2024-01-10", value: 250, exemption: "small" })).toMatchObject({ otherExemption: 250, chargeableValue: 0, annualExemptionCurrentYear: 0 });
+  });
+  it("small gifts exemption does not apply above £250", () => {
+    expect(withGift({ id: "s", recipient: "A", date: "2024-01-10", value: 400, exemption: "small" }).otherExemption).toBe(0);
+  });
+  it("wedding gift from a parent takes £5,000 before annual exemptions", () => {
+    expect(withGift({ id: "w", recipient: "C", date: "2024-06-01", value: 12_000, exemption: "wedding-parent" })).toMatchObject({ otherExemption: 5_000, annualExemptionCurrentYear: 3_000, annualExemptionCarriedForward: 3_000, chargeableValue: 1_000 });
+  });
+  it("normal expenditure out of income is fully exempt", () => {
+    expect(withGift({ id: "n", recipient: "G", date: "2025-01-01", value: 12_000, exemption: "normal-expenditure" }).chargeableValue).toBe(0);
+  });
+});

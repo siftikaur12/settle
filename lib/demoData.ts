@@ -1,4 +1,5 @@
 import type { Extraction } from "./extract";
+import type { GiftExemption } from "./taxEngine";
 import type { AssetCategory } from "./taxEngine";
 
 export const ESTATE_EMAIL = "margaret.hale@estates.settle.co.uk";
@@ -224,6 +225,7 @@ export interface EstateGift {
   date: string;
   value: number;
   reference: string;
+  exemption?: GiftExemption;
   source: SourceRef | "executor";
 }
 

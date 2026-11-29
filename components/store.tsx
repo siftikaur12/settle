@@ -19,11 +19,12 @@ import {
 } from "@/lib/demoData";
 import { buildCustomLetters, estateInfo, inputsFromProfile, type EstateInfo, type EstateInputs, type EstateProfile, type MaritalStatus } from "@/lib/estate";
 import type { Workspace } from "@/lib/session";
-import { calculateIHT, IHT, type AssetCategory, type TaxResult } from "@/lib/taxEngine";
+import { calculateIHT, IHT, type AssetCategory, type GiftExemption, type TaxResult } from "@/lib/taxEngine";
 import { durationText, gbp, ukDate } from "@/lib/format";
 import { extractFromText } from "@/lib/extract";
 import { parseReply, type InboundEmail } from "@/lib/replyParser";
 import {
+  LATE_SPOUSE_LABEL,
   QUESTION_ORDER,
   VALUATION_LABEL,
   WILL_LABEL,
@@ -77,6 +78,7 @@ export interface NewGift {
   date: string;
   value: number;
   reference: string;
+  exemption?: GiftExemption;
 }
 
 interface Activity {
@@ -154,7 +156,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   );
 
   const [docs, setDocs] = useState<EstateDocument[]>([]);
-  const [inputs, setInputs] = useState<EstateInputs>(workspace?.inputs ?? profileInputs);
+  const [inputs, setInputs] = useState<EstateInputs>({ ...profileInputs, ...workspace?.inputs });
   const [phase, setPhase] = useState<Phase>("idle");
   const [logIndex, setLogIndex] = useState(0);
   const [tab, setTab] = useState<Tab>("documents");
@@ -243,7 +245,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   }, [answers, inputs.liabilities, extracted.liabilities]);
   const totalLiabilities = liabilities.reduce((s, l) => s + (l.amount ?? 0), 0);
 
-  const questions = useMemo(() => QUESTION_ORDER.filter((q) => q !== "valuation" || inputs.residenceValue > 0), [inputs.residenceValue]);
+  const questions = useMemo(() => QUESTION_ORDER.filter((q) => (q !== "valuation" || inputs.residenceValue > 0) && (q !== "lateSpouse" || inputs.maritalStatus === "widowed")), [inputs.residenceValue, inputs.maritalStatus]);
   const openQs = questions.filter((q) => answers[q] === undefined);
 
   const log: LogEntry[] = useMemo(() => {
@@ -300,6 +302,12 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
             ? { kind: "ask", text: "Asking executor whether there's a will, and who inherits the home", detail: "The £175,000 residence nil-rate band only applies if the home passes to children or grandchildren" }
             : { kind: "info", text: `Executor: ${WILL_LABEL[answers.will!]}`, detail: passesToDescendantsFor(answers.will!) ? "→ residence nil-rate band available" : "→ residence nil-rate band not available" },
         );
+      if (q === "lateSpouse")
+        qa.push(
+          a === undefined
+            ? { kind: "ask", text: `${estate.firstName} was widowed — asking whether the late spouse's allowances were unused`, detail: "Unused NRB (up to £325,000, IHT402) and RNRB (up to £175,000, IHT436) can transfer and may remove the tax bill entirely" }
+            : { kind: "info", text: `Executor: late spouse — ${LATE_SPOUSE_LABEL[answers.lateSpouse!]}`, detail: answers.lateSpouse === "all" ? "→ claiming 100% transferred NRB (£325,000) and RNRB (£175,000)" : answers.lateSpouse === "partial" ? "→ enter the transferred percentages on the IHT Engine tab" : "→ no transferred allowances claimed" },
+        );
       if (q === "valuation")
         qa.push(
           a === undefined
@@ -333,7 +341,10 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
         liabilities: totalLiabilities,
         residence: { value: inputs.residenceValue, passesToDirectDescendants: inputs.passesToDescendants },
         transferredNrb: inputs.maritalStatus === "widowed" ? inputs.transferredNrb : 0,
-        gifts: gifts.map(({ id, recipient, date, value }) => ({ id, recipient, date, value })),
+        transferredRnrb: inputs.maritalStatus === "widowed" ? inputs.transferredRnrb : 0,
+        toSpouse: inputs.maritalStatus === "married" ? (inputs.spouseAll ? Infinity : inputs.toSpouse) : 0,
+        toCharity: inputs.toCharity,
+        gifts: gifts.map(({ id, recipient, date, value, exemption }) => ({ id, recipient, date, value, exemption })),
       }),
     [assets, gifts, inputs, totalLiabilities, estate.dateOfDeath],
   );
@@ -431,6 +442,8 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     <K extends QuestionId>(q: K, value: ExecutorAnswers[K]) => {
       setAnswers((a) => ({ ...a, [q]: value }));
       if (q === "will" && value) setInputs((i) => ({ ...i, passesToDescendants: passesToDescendantsFor(value as NonNullable<ExecutorAnswers["will"]>) }));
+      if (q === "lateSpouse" && value === "all") setInputs((i) => ({ ...i, transferredNrb: IHT.NIL_RATE_BAND, transferredRnrb: IHT.RESIDENCE_NIL_RATE_BAND }));
+      if (q === "lateSpouse" && value === "none") setInputs((i) => ({ ...i, transferredNrb: 0, transferredRnrb: 0 }));
       addActivity("Executor answered an agent question");
     },
     [addActivity],

@@ -9,6 +9,10 @@ export interface EstateInputs {
   passesToDescendants: boolean;
   maritalStatus: MaritalStatus;
   transferredNrb: number;
+  transferredRnrb: number;
+  spouseAll: boolean;
+  toSpouse: number;
+  toCharity: number;
   liabilities: number;
 }
 
@@ -18,6 +22,10 @@ export function inputsFromProfile(p: EstateProfile): EstateInputs {
     passesToDescendants: p.passesToDescendants,
     maritalStatus: p.deceased.maritalStatus,
     transferredNrb: p.transferredNrb,
+    transferredRnrb: p.transferredRnrb ?? 0,
+    spouseAll: p.spouseAll ?? p.deceased.maritalStatus === "married",
+    toSpouse: 0,
+    toCharity: p.toCharity ?? 0,
     liabilities: 0,
   };
 }
@@ -39,6 +47,9 @@ export interface EstateProfile {
   residenceValue: number;
   passesToDescendants: boolean;
   transferredNrb: number;
+  transferredRnrb?: number;
+  spouseAll?: boolean;
+  toCharity?: number;
 }
 
 export interface EstateInfo {

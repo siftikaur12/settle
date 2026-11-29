@@ -8,7 +8,16 @@ export interface Bills {
   other: number;
 }
 
+export type LateSpouseAnswer = "all" | "partial" | "none";
+
+export const LATE_SPOUSE_LABEL: Record<LateSpouseAnswer, string> = {
+  all: "Yes — everything went to the deceased (or the spouse died before the allowances were used)",
+  partial: "Partly — some went to children or others",
+  none: "No / don't know",
+};
+
 export interface ExecutorAnswers {
+  lateSpouse?: LateSpouseAnswer;
   funeral?: number;
   bills?: Bills;
   otherGifts?: "none" | "added";
@@ -16,9 +25,9 @@ export interface ExecutorAnswers {
   valuation?: ValuationAnswer;
 }
 
-export type QuestionId = "funeral" | "bills" | "otherGifts" | "will" | "valuation";
+export type QuestionId = "funeral" | "bills" | "otherGifts" | "will" | "lateSpouse" | "valuation";
 
-export const QUESTION_ORDER: QuestionId[] = ["funeral", "bills", "otherGifts", "will", "valuation"];
+export const QUESTION_ORDER: QuestionId[] = ["funeral", "bills", "otherGifts", "will", "lateSpouse", "valuation"];
 
 export const WILL_LABEL: Record<WillAnswer, string> = {
   "will-descendants": "There's a will — the home goes to children / grandchildren",

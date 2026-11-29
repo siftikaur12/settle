@@ -19,12 +19,14 @@ export function TaxStage() {
     { label: "Gross estate (confirmed values)", value: gbp(tax.estate.grossEstate) },
     { label: "Liabilities", value: gbp(tax.estate.liabilities), op: "−" },
     { label: "Net estate", value: gbp(tax.estate.netEstate), op: "=", strong: true },
+    ...(tax.exemptions.spouse ? [{ label: "Left to surviving spouse (exempt)", value: gbp(tax.exemptions.spouse), op: "−" }] : []),
+    ...(tax.exemptions.charity ? [{ label: "Left to charity (exempt)", value: gbp(tax.exemptions.charity), op: "−", note: tax.charity.qualifiesForReducedRate ? `At least 10% of the ${gbp(tax.charity.baseline)} baseline → 36% rate applies` : `Below 10% of the ${gbp(tax.charity.baseline)} baseline → 40% rate` }] : []),
     {
       label: "Residence Nil-Rate Band",
       value: gbp(tax.rnrb.available),
       op: "−",
       note: tax.rnrb.eligible
-        ? `Cap ${gbp(tax.rnrb.cap)}${tax.rnrb.taperReduction ? `, tapered by ${gbp(tax.rnrb.taperReduction)} (estate over £2m)` : " · no taper (estate under £2m)"}`
+        ? `${gbp(tax.rnrb.own)}${tax.rnrb.transferred ? ` + ${gbp(tax.rnrb.transferred)} transferred from spouse` : ""}, capped at the home's value${tax.rnrb.taperReduction ? `, tapered by ${gbp(tax.rnrb.taperReduction)} (estate over £2m)` : " · no taper (estate under £2m)"}`
         : "Not available — home not passing to direct descendants",
     },
     {
@@ -34,7 +36,7 @@ export function TaxStage() {
       note: `${gbp(tax.nrb.base)}${tax.nrb.transferred ? ` + ${gbp(tax.nrb.transferred)} transferred from spouse` : ""}${tax.nrb.usedByGifts ? ` − ${gbp(tax.nrb.usedByGifts)} used by gifts` : " · untouched by gifts"}`,
     },
     { label: "Taxable estate", value: gbp(tax.taxableEstate), op: "=", strong: true },
-    { label: `Estate tax at ${IHT.RATE * 100}%`, value: gbp(tax.estateTax), op: "×" },
+    { label: `Estate tax at ${tax.charity.rate * 100}%`, value: gbp(tax.estateTax, tax.estateTax % 1 ? 2 : 0), op: "×" },
     { label: "Tax on failed gifts (after taper)", value: gbp(tax.giftTax), op: "+" },
   ];
 
@@ -95,6 +97,11 @@ export function TaxStage() {
                 <Step n={1} title="Within the 7-year window → Potentially Exempt Transfer has failed">
                   Made {durationText(gift.date, estate.dateOfDeath)} before death, so it must be considered for IHT.
                 </Step>
+                {gift.otherExemption > 0 && (
+                  <Step n={1} title={`${gift.otherExemptionLabel}: −${gbp(gift.otherExemption)}`}>
+                    Applied before the annual exemption.
+                  </Step>
+                )}
                 <Step n={2} title={`Annual exemption for ${gift.taxYear}: −${gbp(gift.annualExemptionCurrentYear)}`}>
                   Each tax year allows {gbp(IHT.ANNUAL_EXEMPTION)} of gifts free of IHT.
                 </Step>
@@ -153,7 +160,7 @@ export function TaxStage() {
           {openQs.length > 0 && (
             <Card className="border-sky-200 bg-sky-50/50 px-5 py-4 text-sm text-sky-900">
               <strong>Assumptions pending your answers:</strong>{" "}
-              {openQs.map((q) => ({ funeral: "funeral cost (none deducted yet)", bills: "final bills (none deducted yet)", otherGifts: "no other gifts", will: "home passes as entered on the Documents tab", valuation: "house valuation is open-market value" })[q]).join("; ")}.{" "}
+              {openQs.map((q) => ({ funeral: "funeral cost (none deducted yet)", bills: "final bills (none deducted yet)", otherGifts: "no other gifts", will: "home passes as entered on the Documents tab", lateSpouse: "no transferred allowances from the late spouse", valuation: "house valuation is open-market value" })[q]).join("; ")}.{" "}
               {!readOnly && (
                 <button onClick={() => setTab("investigation")} className="font-semibold underline underline-offset-2">
                   Answer on the Agent Log tab

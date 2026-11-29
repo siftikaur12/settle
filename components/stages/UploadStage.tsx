@@ -1,5 +1,7 @@
 "use client";
 
+import { GIFT_EXEMPTION_LABEL, type GiftExemption } from "@/lib/taxEngine";
+
 import { useRef, useState } from "react";
 import { FileText, Image as ImageIcon, Play, Sparkles, Upload, X, House, Users, Eye, Plus, Gift, Landmark, Trash2 } from "lucide-react";
 import { useSettle, type MaritalStatus } from "../store";
@@ -196,6 +198,39 @@ export function EstateInputsPanel({ compact = false }: { compact?: boolean }) {
             <option value="single">Single</option>
           </select>
         </label>
+        {inputs.maritalStatus === "married" && (
+          <div className="space-y-2">
+            <Toggle
+              label="Leaves everything to the surviving spouse"
+              hint="Spouse/civil partner gifts are exempt from IHT"
+              checked={inputs.spouseAll}
+              onChange={(v) => setInputs({ ...inputs, spouseAll: v })}
+            />
+            {!inputs.spouseAll && (
+              <MoneyInput label="Amount left to the spouse" value={inputs.toSpouse} step={5000} onChange={(v) => setInputs({ ...inputs, toSpouse: v })} />
+            )}
+          </div>
+        )}
+        <MoneyInput label="Left to charity" hint="Exempt; 10%+ of the baseline cuts the rate to 36%" value={inputs.toCharity} step={1000} onChange={(v) => setInputs({ ...inputs, toCharity: v })} />
+        {inputs.maritalStatus === "widowed" && (
+          <div>
+            <span className="font-medium text-slate-700">Unused residence nil-rate band transferred</span>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {[0, 175_000].map((v) => (
+                <button
+                  key={v}
+                  onClick={() => setInputs({ ...inputs, transferredRnrb: v })}
+                  className={`rounded-lg border px-3 py-2 font-medium transition ${
+                    inputs.transferredRnrb === v ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 text-slate-600 hover:border-slate-400"
+                  }`}
+                >
+                  {gbp(v)}
+                  <div className="text-[11px] font-normal text-slate-500">{v === 0 ? "None claimed" : "Full 100% (IHT436)"}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {inputs.maritalStatus === "widowed" && (
           <div>
             <span className="font-medium text-slate-700">Unused spouse nil-rate band transferred</span>
@@ -217,6 +252,19 @@ export function EstateInputsPanel({ compact = false }: { compact?: boolean }) {
         )}
       </div>
     </Card>
+  );
+}
+
+function MoneyInput({ label, hint, value, step, onChange }: { label: string; hint?: string; value: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <label className="block">
+      <span className="font-medium text-slate-700">{label}</span>
+      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
+      <div className="mt-1 flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+        <span className="pl-3 text-slate-500">£</span>
+        <input type="number" min={0} step={step} value={value} onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))} className="w-full rounded-lg bg-transparent px-2 py-2 outline-none" />
+      </div>
+    </label>
   );
 }
 
@@ -248,7 +296,7 @@ function ManualEntry() {
   const { manualAssets, manualGifts, addAsset, removeAsset, addGift, removeGift, docs, estate } = useSettle();
   const [mode, setMode] = useState<"asset" | "gift">("asset");
   const [a, setA] = useState({ institution: "", label: "", category: "bank" as AssetCategory, value: "", docId: "" });
-  const [g, setG] = useState({ recipient: "", date: "", value: "", reference: "" });
+  const [g, setG] = useState({ recipient: "", date: "", value: "", reference: "", exemption: "none" as GiftExemption });
   const [err, setErr] = useState("");
 
   const submitAsset = (e: React.FormEvent) => {
@@ -268,8 +316,8 @@ function ManualEntry() {
     e.preventDefault();
     if (!g.recipient.trim() || !g.date || !(Number(g.value) > 0)) return setErr("Enter the recipient, date and amount of the gift.");
     if (g.date > estate.dateOfDeath) return setErr("Gift date must be before the date of death.");
-    addGift({ recipient: g.recipient.trim(), date: g.date, value: Number(g.value), reference: g.reference.trim() });
-    setG({ recipient: "", date: "", value: "", reference: "" });
+    addGift({ recipient: g.recipient.trim(), date: g.date, value: Number(g.value), reference: g.reference.trim(), exemption: g.exemption });
+    setG({ recipient: "", date: "", value: "", reference: "", exemption: "none" });
     setErr("");
   };
 
@@ -349,6 +397,14 @@ function ManualEntry() {
           <label>
             <span className="font-medium text-slate-700">Reference (optional)</span>
             <input value={g.reference} onChange={(e) => setG({ ...g, reference: e.target.value })} placeholder="e.g. Wedding gift" className={field} />
+          </label>
+          <label className="sm:col-span-2">
+            <span className="font-medium text-slate-700">Exemption (optional)</span>
+            <select value={g.exemption} onChange={(e) => setG({ ...g, exemption: e.target.value as GiftExemption })} className={field}>
+              {(Object.keys(GIFT_EXEMPTION_LABEL) as GiftExemption[]).map((k) => (
+                <option key={k} value={k}>{GIFT_EXEMPTION_LABEL[k]}</option>
+              ))}
+            </select>
           </label>
           <button type="submit" className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 sm:col-span-2">
             <Plus className="h-4 w-4" /> Add gift

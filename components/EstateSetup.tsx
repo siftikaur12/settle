@@ -29,6 +29,8 @@ export function EstateSetup({
   const [residenceValue, setResidenceValue] = useState(initial?.residenceValue ?? 0);
   const [passesToDescendants, setPassesToDescendants] = useState(initial?.passesToDescendants ?? true);
   const [transferredNrb, setTransferredNrb] = useState(initial?.transferredNrb ?? 0);
+  const [transferredRnrb, setTransferredRnrb] = useState(initial?.transferredRnrb ?? 0);
+  const [spouseAll, setSpouseAll] = useState(initial?.spouseAll ?? true);
   const [error, setError] = useState("");
 
   const today = new Date().toISOString().slice(0, 10);
@@ -52,6 +54,8 @@ export function EstateSetup({
       residenceValue: ownsHome ? residenceValue : 0,
       passesToDescendants: ownsHome && passesToDescendants,
       transferredNrb: deceased.maritalStatus === "widowed" ? transferredNrb : 0,
+      transferredRnrb: deceased.maritalStatus === "widowed" ? transferredRnrb : 0,
+      spouseAll: deceased.maritalStatus === "married" ? spouseAll : false,
     });
   };
 
@@ -109,7 +113,28 @@ export function EstateSetup({
                       </button>
                     ))}
                   </div>
+                  <span className="mt-3 block text-sm font-medium text-slate-700">Unused residence nil-rate band from late spouse</span>
+                  <div className="mt-1 grid grid-cols-3 gap-2 text-sm">
+                    {[0, 87_500, 175_000].map((v) => (
+                      <button
+                        type="button"
+                        key={v}
+                        onClick={() => setTransferredRnrb(v)}
+                        className={`rounded-lg border px-3 py-2 font-medium transition ${transferredRnrb === v ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 text-slate-600 hover:border-slate-400"}`}
+                      >
+                        {gbp(v)}
+                        <div className="text-[11px] font-normal text-slate-500">{v === 0 ? "None / unknown" : v === 175_000 ? "Full 100%" : "50%"}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">Usually 100% if the late spouse left everything to the deceased. Settle will also ask about this.</p>
                 </div>
+              )}
+              {deceased.maritalStatus === "married" && (
+                <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+                  <input type="checkbox" checked={spouseAll} onChange={(e) => setSpouseAll(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                  Everything is left to the surviving spouse / civil partner (exempt from IHT)
+                </label>
               )}
             </div>
           </Section>

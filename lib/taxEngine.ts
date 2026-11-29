@@ -11,7 +11,25 @@ export const IHT = {
   ANNUAL_EXEMPTION: 3_000,
   SPECIFIED_GIFTS_LIMIT: 250_000,
   PENSION_INCLUSION_DATE: "2027-04-06",
+  SMALL_GIFT_LIMIT: 250,
+  WEDDING_PARENT: 5_000,
+  WEDDING_GRANDPARENT: 2_500,
+  WEDDING_OTHER: 1_000,
+  CHARITY_RATE: 0.36,
+  CHARITY_QUALIFYING_SHARE: 0.1,
+  EXEMPT_EXCEPTED_LIMIT: 3_000_000,
 } as const;
+
+export type GiftExemption = "none" | "small" | "wedding-parent" | "wedding-grandparent" | "wedding-other" | "normal-expenditure";
+
+export const GIFT_EXEMPTION_LABEL: Record<GiftExemption, string> = {
+  none: "No special exemption",
+  small: "Small gift (£250 or less to this person in the tax year)",
+  "wedding-parent": "Wedding gift from a parent (up to £5,000)",
+  "wedding-grandparent": "Wedding gift from a grandparent (up to £2,500)",
+  "wedding-other": "Wedding gift from anyone else (up to £1,000)",
+  "normal-expenditure": "Regular gift out of surplus income",
+};
 
 export type AssetCategory =
   | "property"
@@ -35,6 +53,7 @@ export interface TaxGift {
   /** ISO date YYYY-MM-DD */
   date: string;
   value: number;
+  exemption?: GiftExemption;
 }
 
 export interface TaxInput {
@@ -45,6 +64,12 @@ export interface TaxInput {
   residence: { value: number; passesToDirectDescendants: boolean };
   /** Unused nil-rate band transferred from a predeceased spouse/civil partner (0–325,000). */
   transferredNrb: number;
+  /** Unused residence nil-rate band transferred from a predeceased spouse (0–175,000). */
+  transferredRnrb?: number;
+  /** Value of the estate left to a UK-domiciled spouse/civil partner (exempt). Use Infinity for "everything". */
+  toSpouse?: number;
+  /** Value of the estate left to charity (exempt; 10%+ of the baseline cuts the rate to 36%). */
+  toCharity?: number;
   gifts: TaxGift[];
 }
 
@@ -58,6 +83,8 @@ export interface GiftResult {
   withinSevenYears: boolean;
   annualExemptionCurrentYear: number;
   annualExemptionCarriedForward: number;
+  otherExemption: number;
+  otherExemptionLabel: string | null;
   chargeableValue: number;
   nrbUsed: number;
   excessOverNrb: number;
@@ -73,7 +100,9 @@ export interface ExcludedAsset {
 
 export interface TaxResult {
   nrb: { base: number; transferred: number; total: number; usedByGifts: number; availableToEstate: number };
-  rnrb: { eligible: boolean; cap: number; taperReduction: number; available: number };
+  rnrb: { eligible: boolean; cap: number; taperReduction: number; available: number; own: number; transferred: number };
+  exemptions: { spouse: number; charity: number };
+  charity: { baseline: number; qualifiesForReducedRate: boolean; rate: number };
   estate: {
     includedAssets: TaxAsset[];
     pendingAssets: TaxAsset[];
@@ -139,13 +168,34 @@ export function residenceNilRateBand(
   netEstate: number,
   residenceValue: number,
   passesToDirectDescendants: boolean,
-): { eligible: boolean; cap: number; taperReduction: number; available: number } {
+  transferred = 0,
+): { eligible: boolean; cap: number; taperReduction: number; available: number; own: number; transferred: number } {
+  const t = Math.min(Math.max(transferred, 0), IHT.RESIDENCE_NIL_RATE_BAND);
   if (!passesToDirectDescendants || residenceValue <= 0) {
-    return { eligible: false, cap: 0, taperReduction: 0, available: 0 };
+    return { eligible: false, cap: 0, taperReduction: 0, available: 0, own: IHT.RESIDENCE_NIL_RATE_BAND, transferred: t };
   }
-  const cap = Math.min(IHT.RESIDENCE_NIL_RATE_BAND, residenceValue);
+  const maxBand = IHT.RESIDENCE_NIL_RATE_BAND + t;
   const taperReduction = Math.max(0, Math.floor((netEstate - IHT.RNRB_TAPER_THRESHOLD) / 2));
-  return { eligible: true, cap, taperReduction, available: Math.max(0, cap - taperReduction) };
+  const band = Math.max(0, maxBand - taperReduction);
+  const cap = Math.min(maxBand, residenceValue);
+  return { eligible: true, cap, taperReduction, available: Math.min(band, residenceValue), own: IHT.RESIDENCE_NIL_RATE_BAND, transferred: t };
+}
+
+function otherGiftExemption(g: TaxGift): { amount: number; label: string | null } {
+  switch (g.exemption) {
+    case "small":
+      return g.value <= IHT.SMALL_GIFT_LIMIT ? { amount: g.value, label: "Small gifts exemption" } : { amount: 0, label: null };
+    case "normal-expenditure":
+      return { amount: g.value, label: "Normal expenditure out of income" };
+    case "wedding-parent":
+      return { amount: Math.min(g.value, IHT.WEDDING_PARENT), label: "Wedding gift (parent)" };
+    case "wedding-grandparent":
+      return { amount: Math.min(g.value, IHT.WEDDING_GRANDPARENT), label: "Wedding gift (grandparent)" };
+    case "wedding-other":
+      return { amount: Math.min(g.value, IHT.WEDDING_OTHER), label: "Wedding gift" };
+    default:
+      return { amount: 0, label: null };
+  }
 }
 
 export function calculateIHT(input: TaxInput): TaxResult {
@@ -186,14 +236,16 @@ export function calculateIHT(input: TaxInput): TaxResult {
   const gifts: GiftResult[] = [];
   for (const g of sorted) {
     const ty = taxYearOf(g.date);
-    const fromCurrent = Math.min(g.value, remainingAllowance(ty));
-    consume(ty, fromCurrent);
-    const fromPrevious = Math.min(g.value - fromCurrent, remainingAllowance(ty - 1));
-    consume(ty - 1, fromPrevious);
-    const chargeableValue = g.value - fromCurrent - fromPrevious;
-
     const years = wholeYearsBetween(g.date, input.dateOfDeath);
     const within = years < 7;
+    const other = otherGiftExemption(g);
+    const afterOther = g.value - other.amount;
+    const fromCurrent = Math.min(afterOther, remainingAllowance(ty));
+    consume(ty, fromCurrent);
+    const fromPrevious = Math.min(afterOther - fromCurrent, remainingAllowance(ty - 1));
+    consume(ty - 1, fromPrevious);
+    const chargeableValue = afterOther - fromCurrent - fromPrevious;
+
     let nrbUsed = 0;
     let excess = 0;
     let tax = 0;
@@ -214,6 +266,8 @@ export function calculateIHT(input: TaxInput): TaxResult {
       withinSevenYears: within,
       annualExemptionCurrentYear: fromCurrent,
       annualExemptionCarriedForward: fromPrevious,
+      otherExemption: other.amount,
+      otherExemptionLabel: other.label,
       chargeableValue: within ? chargeableValue : 0,
       nrbUsed,
       excessOverNrb: excess,
@@ -225,10 +279,18 @@ export function calculateIHT(input: TaxInput): TaxResult {
   const giftTax = roundPounds(gifts.reduce((s, g) => s + g.tax, 0));
 
   // --- Death estate ---
-  const rnrb = residenceNilRateBand(netEstate, input.residence.value, input.residence.passesToDirectDescendants);
-  const taxableEstate = Math.max(0, netEstate - rnrb.available - nrbRemaining);
-  const estateTax = roundPounds(taxableEstate * IHT.RATE);
-  const headroom = Math.max(0, rnrb.available + nrbRemaining - netEstate);
+  const rnrb = residenceNilRateBand(netEstate, input.residence.value, input.residence.passesToDirectDescendants, input.transferredRnrb ?? 0);
+  const spouse = roundPounds(Math.min(netEstate, Math.max(0, input.toSpouse ?? 0)));
+  const charity = roundPounds(Math.min(netEstate - spouse, Math.max(0, input.toCharity ?? 0)));
+  const chargeableEstate = netEstate - spouse - charity;
+  // Baseline for the 36% rate: estate after exemptions (other than charity) and the NRB, before the charity legacy and RNRB.
+  const baseline = Math.max(0, netEstate - spouse - nrbRemaining);
+  const qualifies = charity > 0 && baseline > 0 && charity >= IHT.CHARITY_QUALIFYING_SHARE * baseline;
+  const rate = qualifies ? IHT.CHARITY_RATE : IHT.RATE;
+  const rnrbUsable = Math.min(rnrb.available, Math.max(0, chargeableEstate));
+  const taxableEstate = Math.max(0, chargeableEstate - rnrbUsable - nrbRemaining);
+  const estateTax = roundPounds(taxableEstate * rate);
+  const headroom = Math.max(0, rnrb.available + nrbRemaining - chargeableEstate);
 
   // --- Excepted (low-value) estate test ---
   const fullTransfer = transferred === IHT.NIL_RATE_BAND;
@@ -236,7 +298,20 @@ export function calculateIHT(input: TaxInput): TaxResult {
   const grossForTest = grossEstate + totalChargeableGifts;
   const reasons: string[] = [];
   let isExcepted = true;
-  if (grossForTest > threshold) {
+  const exempt = spouse + charity;
+  if (exempt > 0) {
+    const chargeableForTest = chargeableEstate + totalChargeableGifts;
+    if (grossForTest > IHT.EXEMPT_EXCEPTED_LIMIT || chargeableForTest > threshold) {
+      isExcepted = false;
+      reasons.push(
+        grossForTest > IHT.EXEMPT_EXCEPTED_LIMIT
+          ? `Gross estate (£${grossForTest.toLocaleString("en-GB")}) exceeds the £3,000,000 limit for exempt excepted estates.`
+          : `After spouse/charity exemptions, the chargeable estate plus gifts (£${chargeableForTest.toLocaleString("en-GB")}) exceeds £${threshold.toLocaleString("en-GB")}.`,
+      );
+    } else {
+      reasons.push(`Exempt excepted estate: gross estate under £3m and only £${chargeableForTest.toLocaleString("en-GB")} chargeable after spouse/charity exemptions.`);
+    }
+  } else if (grossForTest > threshold) {
     isExcepted = false;
     reasons.push(
       `Gross estate plus chargeable gifts (£${grossForTest.toLocaleString("en-GB")}) exceeds the excepted estate threshold (£${threshold.toLocaleString("en-GB")}). RNRB does not count towards this test.`,
@@ -263,6 +338,8 @@ export function calculateIHT(input: TaxInput): TaxResult {
       availableToEstate: nrbRemaining,
     },
     rnrb,
+    exemptions: { spouse, charity },
+    charity: { baseline, qualifiesForReducedRate: qualifies, rate },
     estate: { includedAssets, pendingAssets, excludedAssets, grossEstate, liabilities, netEstate },
     gifts,
     totalChargeableGifts,

@@ -5,7 +5,8 @@ import { CircleCheck, MessageCircleQuestion, Pencil } from "lucide-react";
 import { useSettle } from "./store";
 import { Card, CardHeader } from "./ui";
 import { gbp } from "@/lib/format";
-import { DEMO_ANSWERS, VALUATION_LABEL, WILL_LABEL, billsTotal, type Bills, type QuestionId, type ValuationAnswer, type WillAnswer } from "@/lib/questions";
+import { DEMO_ANSWERS, LATE_SPOUSE_LABEL, VALUATION_LABEL, WILL_LABEL, billsTotal, type Bills, type LateSpouseAnswer, type QuestionId, type ValuationAnswer, type WillAnswer } from "@/lib/questions";
+import { GIFT_EXEMPTION_LABEL, type GiftExemption } from "@/lib/taxEngine";
 
 const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100";
 
@@ -14,6 +15,7 @@ const TITLE: Record<QuestionId, { q: string; why: string }> = {
   bills: { q: "Were there final bills or debts at the date of death?", why: "Council tax, energy, water, care fees and credit cards owed at death all reduce the estate." },
   otherGifts: { q: "Any other gifts in the 7 years before death?", why: "Gifts from other accounts, in cash or of property won't appear in these documents, but they count towards the nil-rate band." },
   will: { q: "Is there a will, and who inherits the home?", why: "The £175,000 residence nil-rate band only applies if the home goes to children or grandchildren." },
+  lateSpouse: { q: "Did the late husband, wife or civil partner leave everything to the deceased?", why: "If so, their unused nil-rate band (£325,000) and residence nil-rate band (£175,000) usually transfer, and can remove the tax bill entirely. If they died before 6 April 2017, the residence band is treated as 100% unused." },
   valuation: { q: "Where did the house valuation come from?", why: "HMRC expects the open-market value at the date of death and can challenge (and penalise) careless estimates." },
 };
 
@@ -21,7 +23,7 @@ export function ExecutorQuestions() {
   const { questions, answers, setAnswer, clearAnswer, openQs, isDemo, inputs, addGift, estate } = useSettle();
   const [funeral, setFuneral] = useState("");
   const [bills, setBills] = useState<Record<keyof Bills, string>>({ councilTax: "", utilities: "", careFees: "", other: "" });
-  const [gift, setGift] = useState({ recipient: "", date: "", value: "", reference: "" });
+  const [gift, setGift] = useState({ recipient: "", date: "", value: "", reference: "", exemption: "none" as GiftExemption });
   const [giftErr, setGiftErr] = useState("");
   const num = (s: string) => Math.max(0, Number(s) || 0);
 
@@ -30,6 +32,7 @@ export function ExecutorQuestions() {
     if (q === "bills") return `${gbp(billsTotal(answers.bills), 2)} in total`;
     if (q === "otherGifts") return answers.otherGifts === "none" ? "No other gifts" : "Further gifts added";
     if (q === "will") return WILL_LABEL[answers.will!];
+    if (q === "lateSpouse") return LATE_SPOUSE_LABEL[answers.lateSpouse!] + (answers.lateSpouse === "all" ? " → +£325,000 NRB and +£175,000 RNRB claimed (IHT402, IHT436)" : "");
     return VALUATION_LABEL[answers.valuation!];
   };
 
@@ -121,9 +124,9 @@ export function ExecutorQuestions() {
                           setGiftErr("");
                           if (!gift.recipient.trim() || !gift.date || !(Number(gift.value) > 0)) return setGiftErr("Enter recipient, date and amount.");
                           if (gift.date > estate.dateOfDeath) return setGiftErr("Gift date must be before the date of death.");
-                          addGift({ recipient: gift.recipient.trim(), date: gift.date, value: Number(gift.value), reference: gift.reference.trim() });
+                          addGift({ recipient: gift.recipient.trim(), date: gift.date, value: Number(gift.value), reference: gift.reference.trim(), exemption: gift.exemption });
                           setAnswer("otherGifts", "added");
-                          setGift({ recipient: "", date: "", value: "", reference: "" });
+                          setGift({ recipient: "", date: "", value: "", reference: "", exemption: "none" });
                         }}
                       >
                         <input value={gift.recipient} onChange={(e) => setGift({ ...gift, recipient: e.target.value })} className={field} placeholder="Recipient" aria-label="Gift recipient" />
@@ -131,6 +134,11 @@ export function ExecutorQuestions() {
                         <input type="number" min={0} value={gift.value} onChange={(e) => setGift({ ...gift, value: e.target.value })} className={`${field} w-28`} placeholder="£ amount" aria-label="Gift amount" />
                         <input value={gift.reference} onChange={(e) => setGift({ ...gift, reference: e.target.value })} className={field} placeholder="What for? (optional)" />
                         <button className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Add gift</button>
+                        <select value={gift.exemption} onChange={(e) => setGift({ ...gift, exemption: e.target.value as GiftExemption })} className={`${field} sm:col-span-5`} aria-label="Gift exemption">
+                          {(Object.keys(GIFT_EXEMPTION_LABEL) as GiftExemption[]).map((k) => (
+                            <option key={k} value={k}>{GIFT_EXEMPTION_LABEL[k]}</option>
+                          ))}
+                        </select>
                         {giftErr && <p className="text-xs text-rose-600 sm:col-span-5">{giftErr}</p>}
                       </form>
                     </div>
@@ -140,6 +148,15 @@ export function ExecutorQuestions() {
                       {(Object.keys(WILL_LABEL) as WillAnswer[]).map((w) => (
                         <button key={w} onClick={() => setAnswer("will", w)} className="rounded-lg border border-slate-300 px-3 py-2 text-left text-sm text-slate-700 hover:border-emerald-500 hover:bg-emerald-50">
                           {WILL_LABEL[w]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {q === "lateSpouse" && (
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {(Object.keys(LATE_SPOUSE_LABEL) as LateSpouseAnswer[]).map((v) => (
+                        <button key={v} onClick={() => setAnswer("lateSpouse", v)} className="rounded-lg border border-slate-300 px-3 py-2 text-left text-sm text-slate-700 hover:border-emerald-500 hover:bg-emerald-50">
+                          {LATE_SPOUSE_LABEL[v]}
                         </button>
                       ))}
                     </div>

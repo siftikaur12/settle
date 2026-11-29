@@ -27,6 +27,7 @@ export function ProbatePack() {
     { code: "IHT410", name: "Life assurance and annuities", applies: assets.some((a) => a.category === "life_policy"), why: assets.filter((a) => a.category === "life_policy").map((a) => a.institution).join(", ") || "None" },
     { code: "IHT411", name: "Listed stocks and shares", applies: shares.length > 0, why: shares.length ? shares.map((s) => s.institution).join(", ") : "None" },
     { code: "IHT435", name: "Residence nil-rate band", applies: tax.rnrb.eligible, why: tax.rnrb.eligible ? `${gbp(tax.rnrb.available)} claimed — home to direct descendants` : "Not claimed" },
+    { code: "IHT436", name: "Claim to transfer unused residence nil-rate band", applies: tax.rnrb.eligible && tax.rnrb.transferred > 0, why: tax.rnrb.transferred ? `${gbp(tax.rnrb.transferred)} claimed from late spouse` : "No transferred RNRB claimed" },
   ];
 
   const summary: [string, number, string?][] = [
@@ -34,10 +35,13 @@ export function ProbatePack() {
     ["Funeral expenses", -funeral],
     ["Debts owed at death", -debts],
     ["Net estate", tax.estate.netEstate, "strong"],
+    ["Exempt: left to spouse / civil partner", -tax.exemptions.spouse],
+    ["Exempt: left to charity", -tax.exemptions.charity],
     ["Chargeable lifetime gifts", tax.totalChargeableGifts],
     ["Nil-rate band available to estate", tax.nrb.availableToEstate],
     ["  of which transferred from spouse (IHT402)", tax.nrb.transferred],
     ["Residence nil-rate band (IHT435)", tax.rnrb.available],
+    ["  of which transferred from spouse (IHT436)", tax.rnrb.transferred],
     ["Taxable estate", tax.taxableEstate, "strong"],
     ["Inheritance tax payable", tax.totalTax, "strong"],
   ];
