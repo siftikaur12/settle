@@ -40,7 +40,7 @@ export function AuthScreen({ onGuest, onAuthed, onHowItWorks }: { onGuest: () =>
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50/60">
+    <div className="min-h-screen bg-gradient-to-br from-[#f3f1e2] via-[#f7f6ee] to-sky-100">
       <div className="mx-auto grid min-h-screen max-w-6xl items-center gap-12 px-6 py-12 lg:grid-cols-[1.1fr_1fr]">
         <div>
           <div className="flex items-center gap-3">

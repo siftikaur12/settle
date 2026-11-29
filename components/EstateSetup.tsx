@@ -60,7 +60,7 @@ export function EstateSetup({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50/60">
+    <div className="min-h-screen bg-gradient-to-br from-[#f3f1e2] via-[#f7f6ee] to-sky-100">
       <div className="mx-auto max-w-3xl px-6 py-10">
         <div className="mb-8 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
