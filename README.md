@@ -1,6 +1,6 @@
-# Settle — AI estate executor for UK probate & inheritance tax
+# Legacy AI — AI estate executor for UK probate & inheritance tax
 
-Settle reads an estate's paperwork, connects clues across documents to find hidden assets, builds a cited balance sheet, runs a **deterministic UK Inheritance Tax rules engine**, and drafts the letters an executor needs to send — with a dedicated inbound email per estate so institution replies update the estate automatically.
+Legacy AI reads an estate's paperwork, connects clues across documents to find hidden assets, builds a cited balance sheet, runs a **deterministic UK Inheritance Tax rules engine**, and drafts the letters an executor needs to send — with a dedicated inbound email per estate so institution replies update the estate automatically.
 
 Built for a live hackathon demo: all state is in-memory, no database or API keys required (the optional AI runs in the browser).
 
@@ -30,14 +30,14 @@ Built for a live hackathon demo: all state is in-memory, no database or API keys
    - **Simulate Scottish Widows Reply** → it's a £40,000 life policy not written in trust → the estate now owes IHT (about £6,656 with the demo funeral and bills deducted), due by 31 March 2027.
 7. **Smart actions** — Direct Payment Scheme (IHT423) to pay the tax from frozen accounts; NS&I (over £5,000) needs the grant while Barclays doesn't.
 8. **Probate Pack** — draft IHT400 summary, schedule checklist (IHT402–IHT435), IHT403 gifts, IHT406 accounts and a pre-filled PA1P / PA1A probate application. **Print / save as PDF**.
-9. **Accounts** — draft estate accounts, distribution by beneficiary share (after the will question) and an executor deadline timeline. **Ask Settle** (bottom left) answers what-ifs using the tax engine.
+9. **Accounts** — draft estate accounts, distribution by beneficiary share (after the will question) and an executor deadline timeline. **Ask Legacy AI** (bottom left) answers what-ifs using the tax engine.
 10. Toggle **Beneficiary view** for the read-only family status page.
 
 The ↺ button in the header resets the demo.
 
 ## AI (no API key: runs in the browser)
 
-Click **Enable AI** in the header (or in Ask Settle). Settle downloads a small open model, Qwen2.5 Instruct, into the browser with [transformers.js](https://huggingface.co/docs/transformers.js) and runs it in a Web Worker. No server, no key, no cost.
+Click **Enable AI** in the header (or in Ask Legacy AI). Legacy AI downloads a small open model, Qwen2.5 Instruct, into the browser with [transformers.js](https://huggingface.co/docs/transformers.js) and runs it in a Web Worker. No server, no key, no cost.
 
 - **WebGPU (desktop Chrome/Edge):** Qwen2.5-1.5B-Instruct (q4f16, about 1 GB).
 - **No WebGPU:** Qwen2.5-0.5B-Instruct on CPU/WASM (q4, about 0.5 GB). It works, but it is slow and less accurate.
@@ -51,7 +51,7 @@ Optional: if a server key is set (`AI_API_KEY`, or `GEMINI_API_KEY` / `ANTHROPIC
 | Investigation log for the demo case | `/api/ai/investigate` | Every step must cite a document line; steps quoting an amount not on the cited line are discarded. Shown as an "AI cross-check" after the curated log; 2-minute timeout on-device. The badge says SCRIPTED when AI is off. |
 | Reading uploaded documents | `/api/ai/extract` | Values must appear on the cited line, otherwise left pending. Deterministic rules (`lib/extract.ts`) run first and remain the fallback. |
 | Reading replies (email or pasted) | `/api/ai/reply` | Only used when the rules can't match; the amount must appear verbatim in the email. |
-| Ask Settle chat | `/api/ai/chat` | The model must call the `calculate_iht` tool (the deterministic engine) for every figure. |
+| Ask Legacy AI chat | `/api/ai/chat` | The model must call the `calculate_iht` tool (the deterministic engine) for every figure. |
 | Letter redrafting | `/api/ai/letter` | Told never to invent references, addresses or amounts. |
 
 The tax engine never uses AI.

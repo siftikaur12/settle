@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Settle — AI estate executor for UK probate",
+  title: "Legacy AI — AI estate executor for UK probate",
   description: "AI estate executor agent for UK probate and inheritance tax",
 };
 

@@ -65,7 +65,7 @@ export function listFrom(raw: unknown, key: string): unknown[] {
 
 // ---------- Document extraction ----------
 
-export const EXTRACT_SYSTEM = `You are the document-reading component of Settle, a UK probate assistant for executors.
+export const EXTRACT_SYSTEM = `You are the document-reading component of Legacy AI, a UK probate assistant for executors.
 You receive the text of ONE document belonging to a deceased person's estate, as numbered lines.
 Identify assets, liabilities and leads that matter for UK inheritance tax and estate administration.
 
@@ -152,7 +152,7 @@ export async function letterTask(complete: CompleteFn, input: unknown): Promise<
 const KINDS = ["read", "match", "flag", "gift", "info", "ask"] as const;
 type Kind = (typeof KINDS)[number];
 
-export const INVESTIGATE_SYSTEM = `You are the investigation agent in Settle, a UK probate tool. You receive every document found for a deceased person's estate as numbered lines.
+export const INVESTIGATE_SYSTEM = `You are the investigation agent in Legacy AI, a UK probate tool. You receive every document found for a deceased person's estate as numbered lines.
 Investigate like a careful professional executor and narrate your reasoning as a sequence of steps.
 
 Find: bank balances, savings, life policies, pensions, regular payments that reveal undeclared policies or pensions, lifetime gifts in the 7 years before death, and anything that needs the executor's input.
@@ -221,9 +221,9 @@ export async function investigateTask(complete: CompleteFn, input: { deceased?: 
   return { steps, rejected, model, at: new Date().toISOString() };
 }
 
-// ---------- Ask Settle chat ----------
+// ---------- Ask Legacy AI chat ----------
 
-export const CHAT_SYSTEM = `You are "Ask Settle", an assistant inside Settle, a UK probate and inheritance tax (IHT) tool for executors in England & Wales (2026/27 thresholds).
+export const CHAT_SYSTEM = `You are "Ask Legacy AI", an assistant inside Legacy AI, a UK probate and inheritance tax (IHT) tool for executors in England & Wales (2026/27 thresholds).
 You have the current estate data and a deterministic IHT engine. You MUST NOT do tax arithmetic yourself.
 
 Every reply is ONE JSON object, either:

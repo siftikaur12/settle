@@ -46,7 +46,7 @@ export function quickScenario(question: string, base: TaxInput): { answer: strin
   const s = summarise(result);
   const pending = s.pendingAssets.length ? ` ${s.pendingAssets.length} value(s) are still pending, so this can change.` : "";
   const answer = what
-    ? `What-if: if ${what}, the tax due would be ${money(s.totalTax)} (currently ${money(now.totalTax)}). ${s.totalTax > 0 ? `Taxable estate: ${money(s.taxableEstate)}.` : `Headroom below the allowances: ${money(s.headroom)}.`}${pending} Figures from Settle's deterministic tax engine.`
-    : `Current tax due: ${money(s.totalTax)}. ${s.totalTax > 0 ? `Taxable estate: ${money(s.taxableEstate)}.` : `Headroom below the allowances: ${money(s.headroom)}.`}${pending} Figures from Settle's deterministic tax engine.`;
+    ? `What-if: if ${what}, the tax due would be ${money(s.totalTax)} (currently ${money(now.totalTax)}). ${s.totalTax > 0 ? `Taxable estate: ${money(s.taxableEstate)}.` : `Headroom below the allowances: ${money(s.headroom)}.`}${pending} Figures from Legacy AI's deterministic tax engine.`
+    : `Current tax due: ${money(s.totalTax)}. ${s.totalTax > 0 ? `Taxable estate: ${money(s.taxableEstate)}.` : `Headroom below the allowances: ${money(s.headroom)}.`}${pending} Figures from Legacy AI's deterministic tax engine.`;
   return { answer, toolRuns: [{ why: what ? `What-if: ${what}` : "Current figures", args, result: s }] };
 }

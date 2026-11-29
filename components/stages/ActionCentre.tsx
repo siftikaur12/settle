@@ -46,7 +46,7 @@ export function ActionCentre() {
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-sky-800">Live inbox connected</div>
             <div className="text-slate-800">
-              Email <span className="font-mono font-semibold">{estate.email}</span> from any phone. Name the institution and the amount, and Settle will read it, update the balance sheet and re-run the tax engine within seconds.
+              Email <span className="font-mono font-semibold">{estate.email}</span> from any phone. Name the institution and the amount, and Legacy AI will read it, update the balance sheet and re-run the tax engine within seconds.
             </div>
           </div>
         </div>

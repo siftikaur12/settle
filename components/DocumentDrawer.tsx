@@ -59,7 +59,7 @@ export function DocumentDrawer() {
           {doc?.textLines && (
             <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Text read by Settle ({doc.readMethod === "ocr" ? "OCR" : "PDF text layer"}) · {doc.extraction?.docType}
+                Text read by Legacy AI ({doc.readMethod === "ocr" ? "OCR" : "PDF text layer"}) · {doc.extraction?.docType}
               </div>
               <ol className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-xs text-slate-700">
                 {doc.textLines.map((t, i) => {

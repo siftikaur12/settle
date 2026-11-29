@@ -2,7 +2,7 @@ import type { Extraction } from "./extract";
 import type { GiftExemption } from "./taxEngine";
 import type { AssetCategory } from "./taxEngine";
 
-export const ESTATE_EMAIL = "margaret.hale@estates.settle.co.uk";
+export const ESTATE_EMAIL = "margaret.hale@estates.legacyai.co.uk";
 export const DECEASED = {
   name: "Margaret Hale",
   dateOfDeath: "2026-09-14",

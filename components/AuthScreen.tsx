@@ -47,13 +47,13 @@ export function AuthScreen({ onGuest, onAuthed, onHowItWorks }: { onGuest: () =>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
               <Scale className="h-6 w-6" />
             </div>
-            <div className="text-2xl font-bold tracking-tight text-slate-900">Settle</div>
+            <div className="text-2xl font-bold tracking-tight text-slate-900">Legacy AI</div>
           </div>
           <h1 className="mt-8 text-4xl font-bold leading-tight tracking-tight text-slate-900 sm:text-5xl">
             The AI executor for UK probate &amp; inheritance tax.
           </h1>
           <p className="mt-4 max-w-xl text-lg text-slate-600">
-            Upload the paperwork. Settle finds hidden assets, builds a cited balance sheet, calculates inheritance tax with a deterministic rules engine, and drafts every letter you need.
+            Upload the paperwork. Legacy AI finds hidden assets, builds a cited balance sheet, calculates inheritance tax with a deterministic rules engine, and drafts every letter you need.
           </p>
           <ul className="mt-8 grid max-w-xl gap-3 sm:grid-cols-2">
             {[

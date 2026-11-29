@@ -22,7 +22,7 @@ export async function readDocument(file: File): Promise<{ lines: string[]; metho
         .forEach(([, row]) => lines.push(row.sort((a, b) => a.x - b.x).map((r) => r.s).join(" ")));
     }
     if (lines.join("").trim().length > 20) return { lines, method: "pdf-text" };
-    throw new Error("This PDF has no text layer (scanned). Upload a photo of it instead so Settle can OCR it.");
+    throw new Error("This PDF has no text layer (scanned). Upload a photo of it instead so Legacy AI can OCR it.");
   }
   const { createWorker } = await import("tesseract.js");
   const worker = await createWorker("eng");

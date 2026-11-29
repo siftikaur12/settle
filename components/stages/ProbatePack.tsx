@@ -60,7 +60,7 @@ export function ProbatePack() {
         <div className="no-print flex max-w-sm flex-col items-end gap-2">
           <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 accent-[#4075AD]" />
-            I understand these are draft figures, I&apos;ll check them before submitting, and Settle isn&apos;t giving legal or tax advice.
+            I understand these are draft figures, I&apos;ll check them before submitting, and Legacy AI isn&apos;t giving legal or tax advice.
           </label>
           <button onClick={() => window.print()} disabled={!ack} title={ack ? undefined : "Tick the box above first"} className="flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300">
             <Printer className="h-4 w-4" /> Print / save as PDF

@@ -68,7 +68,7 @@ export function EstateSetup({
           </div>
           <div>
             <div className="text-xl font-bold tracking-tight text-slate-900">{initial ? "Edit estate details" : "Set up the estate"}</div>
-            <div className="text-sm text-slate-500">Tell Settle about the person who died and who inherits. You can change this later.</div>
+            <div className="text-sm text-slate-500">Tell Legacy AI about the person who died and who inherits. You can change this later.</div>
           </div>
         </div>
 
@@ -127,7 +127,7 @@ export function EstateSetup({
                       </button>
                     ))}
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">Usually 100% if the late spouse left everything to the deceased. Settle will also ask about this.</p>
+                  <p className="mt-1 text-xs text-slate-500">Usually 100% if the late spouse left everything to the deceased. Legacy AI will also ask about this.</p>
                 </div>
               )}
               {deceased.maritalStatus === "married" && (

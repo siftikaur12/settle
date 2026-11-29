@@ -7,9 +7,9 @@ import { ArrowLeft, ArrowRight, Bot, Calculator, FileText, Scale, Send, Users, X
 const SLIDES = [
   {
     icon: <Scale className="h-7 w-7" />,
-    eyebrow: "Welcome to Settle",
+    eyebrow: "Welcome to Legacy AI",
     title: "Your AI executor for UK probate & inheritance tax",
-    body: "Settle reads an estate's paperwork, finds every asset, works out the inheritance tax position and drafts the letters you need to send. It takes you through five steps.",
+    body: "Legacy AI reads an estate's paperwork, finds every asset, works out the inheritance tax position and drafts the letters you need to send. It takes you through five steps.",
     points: ["No spreadsheets or jargon", "Every figure cites its source document", "Tax computed by a deterministic, unit-tested rules engine"],
   },
   {
@@ -44,7 +44,7 @@ const SLIDES = [
     icon: <Send className="h-7 w-7" />,
     eyebrow: "Step 5 · Action centre",
     title: "Send the letters, track the replies",
-    body: "Settle drafts a formal letter to every institution, with replies directed to the estate's inbox. When a reply confirms a value, the balance sheet and tax position update automatically.",
+    body: "Legacy AI drafts a formal letter to every institution, with replies directed to the estate's inbox. When a reply confirms a value, the balance sheet and tax position update automatically.",
     points: ["Copy or download each letter", "Institution tracker: Ready → Awaiting → Confirmed", "Smart next actions, like closing small accounts early"],
   },
   {
@@ -80,7 +80,7 @@ export function Onboarding({ open, onClose }: { open: boolean; onClose: () => vo
   const s = SLIDES[i];
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="How Settle works">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="How Legacy AI works">
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl animate-[fadeUp_0.3s_ease-out]">
         <button onClick={onClose} className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">

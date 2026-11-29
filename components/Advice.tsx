@@ -72,7 +72,7 @@ export function ProfessionalAdviceCard() {
         <div className="flex-1">
           <h3 className="text-lg font-semibold text-emerald-800">Before you submit: check with a professional</h3>
           <p className="mt-1 text-sm text-slate-600">
-            Settle has prepared draft figures and letters. Before you sign anything for the court or HMRC, check them, or ask a solicitor to. A fixed-fee review is usually far cheaper than full probate.
+            Legacy AI has prepared draft figures and letters. Before you sign anything for the court or HMRC, check them, or ask a solicitor to. A fixed-fee review is usually far cheaper than full probate.
           </p>
           <div className="no-print mt-4 flex flex-wrap gap-2">
             {ADVICE_LINKS.map(([label, href]) => (
@@ -81,7 +81,7 @@ export function ProfessionalAdviceCard() {
               </a>
             ))}
             <button disabled className="cursor-not-allowed rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-400">
-              Book a fixed-fee review with a Settle partner firm (coming soon)
+              Book a fixed-fee review with a Legacy AI partner firm (coming soon)
             </button>
           </div>
         </div>

@@ -582,7 +582,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const sendAllLetters = useCallback(() => {
     const ready = letters.filter((l) => letterStatus[l.id] === "ready");
     setLetterOverrides((s) => ({ ...s, ...Object.fromEntries(ready.map((l) => [l.id, "awaiting" as LetterStatus])) }));
-    addActivity(`${plural(ready.length, "notification letter")} sent by the Settle agent`);
+    addActivity(`${plural(ready.length, "notification letter")} sent by the Legacy AI agent`);
     pushToast(`${plural(ready.length, "letter")} sent — replies will arrive at the estate inbox`);
   }, [letters, letterStatus, addActivity, pushToast]);
 

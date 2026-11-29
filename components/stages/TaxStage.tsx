@@ -218,7 +218,7 @@ export function TaxStage() {
             </div>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
               <div className="mb-3 flex items-center gap-2 font-semibold text-emerald-800">
-                <Sparkles className="h-4 w-4" /> Settle
+                <Sparkles className="h-4 w-4" /> Legacy AI
               </div>
               <ul className="space-y-2 text-sm text-emerald-900/90">
                 <li>✓ Annual exemption {gbp(3000)} + one-year carry-forward {gbp(3000)} → gift chargeable value <strong>{gbp(gift?.chargeableValue ?? 0)}</strong>.</li>

@@ -81,7 +81,7 @@ export function AskSettle() {
             <div className="flex items-center gap-2">
               <Bot className="h-4 w-4 text-emerald-400" />
               <div>
-                <div className="text-sm font-semibold">Ask Settle</div>
+                <div className="text-sm font-semibold">Ask Legacy AI</div>
                 <div className="text-[11px] text-slate-400">{ai.enabled ? `${ai.model} · every figure from the tax engine` : "Tax-engine what-ifs · enable AI for free-form questions"}</div>
               </div>
             </div>
@@ -92,7 +92,7 @@ export function AskSettle() {
           <div className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
             {msgs.length === 0 && (
               <div className="space-y-2">
-                <p className="text-slate-500">Ask about this estate in plain English. Settle runs the deterministic tax engine for every number.</p>
+                <p className="text-slate-500">Ask about this estate in plain English. Legacy AI runs the deterministic tax engine for every number.</p>
                 {SUGGESTIONS.map((s) => (
                     <button key={s} onClick={() => send(s)} className="block w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-slate-700 hover:border-emerald-400 hover:bg-emerald-50">
                       {s}
@@ -139,7 +139,7 @@ export function AskSettle() {
         </div>
       ) : (
         <button onClick={() => setOpen(true)} className="flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-slate-800">
-          <MessageCircle className="h-4 w-4 text-emerald-400" /> Ask Settle
+          <MessageCircle className="h-4 w-4 text-emerald-400" /> Ask Legacy AI
         </button>
       )}
     </div>

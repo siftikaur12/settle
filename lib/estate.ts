@@ -87,7 +87,7 @@ export function estateEmailFor(name: string) {
     .split(/[\s-]+/)
     .filter(Boolean)
     .join(".");
-  return `${slug || "estate"}@estates.settle.co.uk`;
+  return `${slug || "estate"}@estates.legacyai.co.uk`;
 }
 
 export function estateInfo(p: EstateProfile): EstateInfo {

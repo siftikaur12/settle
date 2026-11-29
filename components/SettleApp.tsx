@@ -25,7 +25,7 @@ import { ukDate } from "@/lib/format";
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode; eyebrow: string; title: string; intro: string }[] = [
   { id: "documents", label: "Documents", icon: <FileText className="h-4 w-4" />, eyebrow: "Upload papers", title: "Let's gather the paperwork", intro: "Drop in bank statements, policy letters and bills, or load the demo case. Everything is read here in your browser." },
-  { id: "investigation", label: "AI Discovery", icon: <Bot className="h-4 w-4" />, eyebrow: "AI document discovery", title: "Here is everything we found in your papers", intro: "Settle reads each document line by line. Review what was found and answer a few quick questions." },
+  { id: "investigation", label: "AI Discovery", icon: <Bot className="h-4 w-4" />, eyebrow: "AI document discovery", title: "Here is everything we found in your papers", intro: "Legacy AI reads each document line by line. Review what was found and answer a few quick questions." },
   { id: "balance", label: "Balance Sheet", icon: <Scale className="h-4 w-4" />, eyebrow: "Estate balance sheet", title: "What the estate owns and owes", intro: "Every figure links back to the document it came from, with a status showing how sure we are." },
   { id: "tax", label: "Inheritance Tax", icon: <Calculator className="h-4 w-4" />, eyebrow: "Inheritance tax", title: "Is any inheritance tax due?", intro: "Calculated by a fixed rules engine using HMRC's 2026/27 thresholds. No AI does the maths." },
   { id: "actions", label: "Letters & Replies", icon: <Send className="h-4 w-4" />, eyebrow: "Letters & replies", title: "Tell the banks and insurers", intro: "Send the letters in one go. When replies come back, you confirm each figure before it is used." },
@@ -148,7 +148,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate, presenter, onToggl
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xl font-semibold leading-tight tracking-tight text-emerald-800">Settle</span>
+                <span className="text-xl font-semibold leading-tight tracking-tight text-emerald-800">Legacy AI</span>
                 <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-medium text-slate-600">UK Probate</span>
               </div>
               <div className="text-xs text-slate-500">A gentle guide to probate &amp; inheritance tax</div>
@@ -256,11 +256,11 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate, presenter, onToggl
       </main>
 
       <footer className={`no-print mx-auto max-w-7xl px-6 text-center text-xs text-slate-400 ${view === "executor" ? "pb-28" : "pb-10"}`}>
-        <span className="font-medium text-slate-500">Settle is not a law firm and doesn&apos;t give legal or tax advice. It helps you organise the estate and prepare figures; you remain responsible for what you submit. For advice on your situation, speak to a regulated probate professional.</span>
+        <span className="font-medium text-slate-500">Legacy AI is not a law firm and doesn&apos;t give legal or tax advice. It helps you organise the estate and prepare figures; you remain responsible for what you submit. For advice on your situation, speak to a regulated probate professional.</span>
         <br />
         IHT figures computed by a deterministic rules engine using 2026/27 thresholds.
         <br />
-        Settle helps executors who apply for probate themselves and hands complex estates to a regulated firm; it does not carry out reserved legal activities. Documents are read in your browser; if AI is enabled, extracted text (not the files) is sent to the AI provider.
+        Legacy AI helps executors who apply for probate themselves and hands complex estates to a regulated firm; it does not carry out reserved legal activities. Documents are read in your browser; if AI is enabled, extracted text (not the files) is sent to the AI provider.
       </footer>
 
       {view === "executor" && <StepFooter />}
@@ -294,7 +294,7 @@ function LockedStage({ tab }: { tab: Tab }) {
         <Lock className="h-6 w-6" />
       </div>
       <h2 className="text-xl font-semibold text-slate-900">{meta.label} unlocks after the investigation</h2>
-      <p className="mt-2 text-sm text-slate-500">Settle works step by step, so each tab opens once the one before it is complete.</p>
+      <p className="mt-2 text-sm text-slate-500">Legacy AI works step by step, so each tab opens once the one before it is complete.</p>
       <ol className="mx-auto mt-6 max-w-sm space-y-2 text-left text-sm">
         {steps.map((s, i) => (
           <li key={s.label} className="flex items-center gap-3">
