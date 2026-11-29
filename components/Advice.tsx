@@ -127,7 +127,7 @@ export function DigitalAccountsCard() {
         </div>
       </Card>
       {open && createPortal(
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setOpen(false)}>
           <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl animate-[fadeUp_0.3s_ease-out]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <h3 className="text-lg font-semibold text-emerald-800">How this will work, safely</h3>
