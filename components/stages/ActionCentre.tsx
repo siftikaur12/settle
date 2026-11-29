@@ -4,15 +4,17 @@ import { useState } from "react";
 import { BadgeCheck, ChevronDown, Clock, Copy, Download, Inbox, LoaderCircle, Mail, Send, Zap, CircleCheck } from "lucide-react";
 import { useSettle, type LetterStatus } from "../store";
 import { Card, CardHeader, Pill } from "../ui";
-import { BARCLAYS_PROBATE_THRESHOLD, type LetterSpec } from "@/lib/demoData";
+import { BARCLAYS_PROBATE_THRESHOLD, type EstateAsset, type LetterSpec } from "@/lib/demoData";
+import type { ParsedReply } from "@/lib/replyParser";
 import { letterText } from "@/lib/estate";
 import { gbp, money } from "@/lib/format";
 
 export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Verified" };
 
 export function ActionCentre() {
-  const { letterStatus, letters, sendAllLetters, simulateReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo, ai, redraftLetter, ingestEmail } = useSettle();
+  const { letterStatus, letters, sendAllLetters, simulateReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo, ai, redraftLetter, ingestEmail, confirmReply, dismissReply } = useSettle();
   const [paste, setPaste] = useState({ open: false, from: "", text: "" });
+  const [reading, setReading] = useState(false);
   const [redrafting, setRedrafting] = useState<string | null>(null);
   const nsi = assets.find((a) => a.institution === "NS&I" && a.value !== null);
   const frozen = assets.filter((a) => (a.category === "bank" || a.category === "savings") && a.value !== null && !/shareholding/i.test(a.label));
@@ -221,19 +223,24 @@ export function ActionCentre() {
             {paste.open && (
               <form
                 className="space-y-2 border-b border-slate-100 px-5 py-4"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!paste.text.trim()) return;
+                  if (!paste.text.trim() || reading) return;
                   const first = paste.text.split("\n")[0].slice(0, 80);
-                  ingestEmail({ id: `paste-${Date.now()}`, from: paste.from || "pasted reply", to: estate.email, subject: first, text: paste.text, receivedAt: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) }, true);
+                  setReading(true);
+                  try {
+                    await ingestEmail({ id: `paste-${Date.now()}`, from: paste.from || "pasted reply", to: estate.email, subject: first, text: paste.text, receivedAt: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) }, true);
+                  } finally {
+                    setReading(false);
+                  }
                   setPaste({ open: false, from: "", text: "" });
                 }}
               >
                 <input value={paste.from} onChange={(e) => setPaste({ ...paste, from: e.target.value })} placeholder="From (e.g. claims@aviva.co.uk)" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-500" />
                 <textarea value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} rows={5} placeholder="Paste the institution's email or letter text…" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500" />
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">{ai.enabled ? `Read by rules, then ${ai.model} if needed · amounts must appear in the text` : "Read by deterministic rules"}</span>
-                  <button className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Process reply</button>
+                  <span className="text-xs text-slate-500">{ai.enabled ? `Read by ${ai.model}, checked against the text` : "Read by rules"} · you confirm before anything changes</span>
+                  <button disabled={reading} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70">{reading ? <><LoaderCircle className="h-3.5 w-3.5 animate-spin" /> Reading reply…</> : "Process reply"}</button>
                 </div>
               </form>
             )}
@@ -256,16 +263,20 @@ export function ActionCentre() {
                     <ol className="mt-3 space-y-1.5 text-xs">
                       <AgentStep done={e.stage !== "arriving"} active={e.stage === "arriving"}>Email received at estate address</AgentStep>
                       <AgentStep done={e.stage === "processed"} active={e.stage === "parsing"}>{e.summary}</AgentStep>
-                      {e.matched ? (
+                      {e.review && e.stage === "review" ? (
+                        <ReviewCard key={e.id} parsed={e.review.parsed} viaAi={e.review.viaAi} assets={assets.filter((a) => letters.some((l) => (l.assetId ?? l.id) === a.id))} onConfirm={(assetId, v) => confirmReply(e.id, assetId, v)} onDismiss={() => dismissReply(e.id)} />
+                      ) : e.matched ? (
                         <>
-                          <AgentStep done={e.stage === "processed"} active={false}>Balance sheet updated (+{gbp(e.delta)}) · {e.institution} marked Verified</AgentStep>
+                          <AgentStep done={e.stage === "processed"} active={false}>
+                            Balance sheet updated: {e.institution} {e.previous != null && e.previous !== e.delta ? <>{gbp(e.previous)} → </> : null}{gbp(e.delta)} (replaces the previous figure) · marked Verified
+                          </AgentStep>
                           <AgentStep done={e.stage === "processed"} active={false}>
                             Tax engine re-run #{engineRuns.count}: IHT due {money(tax.totalTax)}{tax.totalTax ? "" : ` · headroom ${gbp(tax.headroom)}`}
                           </AgentStep>
                         </>
-                      ) : (
-                        <AgentStep done={false} active={false}>Not applied: executor review needed</AgentStep>
-                      )}
+                      ) : e.stage === "processed" || !e.review ? (
+                        <AgentStep done={false} active={false}>Not applied: nothing marked Verified</AgentStep>
+                      ) : null}
                     </ol>
                   </li>
                 ))}
@@ -296,6 +307,67 @@ function AgentStep({ done, active, children }: { done: boolean; active: boolean;
     <li className={`flex items-start gap-2 ${done ? "text-emerald-700" : active ? "text-slate-700" : "text-slate-400"}`}>
       {done ? <CircleCheck className="mt-px h-3.5 w-3.5 shrink-0" /> : active ? <LoaderCircle className="mt-px h-3.5 w-3.5 shrink-0 animate-spin" /> : <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-current" />}
       {children}
+    </li>
+  );
+}
+
+function ReviewCard({ parsed, viaAi, assets, onConfirm, onDismiss }: { parsed: ParsedReply; viaAi: boolean; assets: EstateAsset[]; onConfirm: (assetId: string, value: number) => void; onDismiss: () => void }) {
+  const [assetId, setAssetId] = useState(parsed.candidateId ?? "");
+  const [value, setValue] = useState(parsed.amount !== null ? String(parsed.amount) : "");
+  const asset = assets.find((a) => a.id === assetId);
+  const unsure = parsed.amount === null || parsed.confidence === "low";
+  const v = Number(value);
+  const ok = !!asset && value !== "" && Number.isFinite(v) && v >= 0;
+  return (
+    <li className="list-none">
+      <div className={`mt-1 rounded-xl border-2 p-3 text-xs ${unsure ? "border-amber-300 bg-amber-50" : "border-sky-300 bg-sky-50"}`}>
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[11px] font-bold uppercase tracking-wide ${unsure ? "text-amber-800" : "text-sky-900"}`}>
+            {unsure ? "Couldn't confirm a value — please check" : viaAi ? "Extracted by AI · please check" : "Please check"}
+          </span>
+          <span className="text-slate-500">Nothing is applied until you confirm</span>
+        </div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-slate-500">Asset</span>
+            <select value={assetId} onChange={(e) => setAssetId(e.target.value)} className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm">
+              <option value="">Choose asset…</option>
+              {assets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.institution.split(" / ")[0]} · {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-slate-500">Value at date of death</span>
+            <div className="mt-0.5 flex items-center rounded-lg border border-slate-300 bg-white">
+              <span className="pl-2 text-sm text-slate-500">£</span>
+              <input type="number" min={0} step="0.01" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Not stated" className="w-full bg-transparent px-2 py-1.5 text-sm outline-none" />
+            </div>
+          </label>
+        </div>
+        {asset && asset.value !== null && <p className="mt-1.5 text-slate-600">Replaces the current figure of {gbp(asset.value)} (it is not added to it).</p>}
+        {parsed.evidenceQuote && <blockquote className="mt-2 border-l-2 border-sky-400 pl-2 italic text-slate-700">“{parsed.evidenceQuote}”</blockquote>}
+        <ul className="mt-2 space-y-0.5 text-slate-700">
+          {parsed.otherAmounts.map((o, i) => (
+            <li key={i}>Ignored {gbp(o.amount, 2)} ({o.meaning}{parsed.amount !== null && o.meaning === "prize" ? ", included in the total" : ""})</li>
+          ))}
+          {parsed.inTrust === false && <li>Not written in trust → payable to the estate</li>}
+          {parsed.inTrust === true && <li>Written in trust → outside the estate (recorded as £0)</li>}
+          {parsed.probateRequired === true && <li>Grant of probate required before they will pay</li>}
+          {parsed.probateRequired === false && <li>No grant of probate needed</li>}
+          {parsed.actionsRequested.length > 0 && <li>Actions: {parsed.actionsRequested.join(" · ")}</li>}
+        </ul>
+        <div className="mt-3 flex items-center gap-2">
+          <button disabled={!ok} onClick={() => ok && onConfirm(assetId, v)} className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+            <BadgeCheck className="h-4 w-4" /> Confirm
+          </button>
+          <button onClick={onDismiss} className="rounded-lg px-3 py-1.5 text-sm text-slate-600 hover:bg-white">
+            Dismiss
+          </button>
+        </div>
+      </div>
     </li>
   );
 }

@@ -22,7 +22,7 @@ import type { Workspace } from "@/lib/session";
 import { calculateIHT, IHT, type AssetCategory, type GiftExemption, type TaxResult } from "@/lib/taxEngine";
 import { durationText, gbp, ukDate } from "@/lib/format";
 import { extractFromText } from "@/lib/extract";
-import { parseReply, type InboundEmail } from "@/lib/replyParser";
+import { parseReply, type InboundEmail, type ParsedReply } from "@/lib/replyParser";
 import {
   LATE_SPOUSE_LABEL,
   QUESTION_ORDER,
@@ -51,12 +51,26 @@ export interface InboxEmail {
   subject: string;
   body: string[];
   receivedAt: string;
-  stage: "arriving" | "parsing" | "processed";
+  stage: "arriving" | "parsing" | "review" | "processed";
   institution: string;
   summary: string;
   delta: number;
+  previous?: number | null;
   matched: boolean;
   real: boolean;
+  evidence?: string;
+  review?: { parsed: ParsedReply; viaAi: boolean };
+}
+
+function replyPatch(asset: EstateAsset, p: ParsedReply, via: string): { value: number; patch: Partial<EstateAsset> } {
+  const inEstate = p.inTrust !== true;
+  const patch: Partial<EstateAsset> = { note: `Confirmed by ${via} from ${p.institution ?? asset.institution}` };
+  if (p.productType && asset.category !== p.productType && asset.category !== "bank" && asset.category !== "savings") {
+    patch.category = p.productType;
+    patch.label = `${p.productType === "life_policy" ? "Life policy" : "Pension"}${p.reference ? ` ${p.reference}` : ""}${p.inTrust === false ? " (not in trust)" : ""}`;
+  }
+  if (!inEstate) patch.note = `Written in trust — paid outside the estate (${p.institution ?? asset.institution})`;
+  return { value: inEstate ? (p.amount ?? 0) : 0, patch };
 }
 
 export interface LiabilityItem {
@@ -592,11 +606,11 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       const candidates = letters.map((l) => ({ id: l.assetId ?? l.id, institution: l.institution }));
       let p = parseReply(email, candidates);
       let viaAi = false;
-      if ((!p.candidateId || p.amount === null) && aiRef.current.enabled) {
+      if (aiRef.current.enabled && (real || !p.candidateId || p.amount === null)) {
         try {
           const d = await aiClient.reply(aiRef.current.mode, { from: email.from, subject: email.subject, text: email.text, candidates });
-          if (d?.candidateId) {
-            p = { ...p, ...d, amount: d.amount ?? p.amount };
+          if (d && (d.confidence !== "low" || (!p.candidateId && d.candidateId))) {
+            p = { ...d, candidateId: d.candidateId ?? p.candidateId, institution: d.institution ?? p.institution };
             viaAi = true;
           }
         } catch {
@@ -607,32 +621,70 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       const matched = !!asset && p.amount !== null;
       const inEstate = p.inTrust !== true;
       const typeLabel = p.productType === "life_policy" ? "life policy" : p.productType === "pension" ? "pension" : null;
-      const summary = matched
-        ? `${viaAi ? "AI-read (amount verified in email)" : "Extracted"}: ${p.institution}${typeLabel ? ` · ${typeLabel}` : ""}${p.reference ? ` ${p.reference}` : ""} · ${gbp(p.amount!, 2)}${p.inTrust === false ? " · not in trust → payable to estate" : p.inTrust ? " · written in trust → outside the estate" : ""}`
-        : p.institution
-          ? `Matched ${p.institution}, but no amount found → flagged for executor review`
-          : "Couldn't match this email to an institution → flagged for executor review";
+      const facts = `${p.institution}${typeLabel ? ` · ${typeLabel}` : ""}${p.reference ? ` ${p.reference}` : ""} · ${gbp(p.amount ?? 0, 2)}${p.inTrust === false ? " · not in trust → payable to estate" : p.inTrust ? " · written in trust → outside the estate" : ""}`;
+      // Pasted and real emails are never applied automatically: the executor confirms on the review card.
+      const review = real;
+      const summary = review
+        ? matched && p.confidence !== "low"
+          ? `${viaAi ? "Extracted by AI" : "Read by rules"}: ${facts} · waiting for executor to confirm`
+          : p.institution
+            ? `Matched ${p.institution}, but couldn't confirm a value — please check`
+            : "Couldn't match this reply to an institution — please check"
+        : matched
+          ? `Extracted: ${facts}`
+          : p.institution
+            ? `Matched ${p.institution}, but no amount found → flagged for executor review`
+            : "Couldn't match this email to an institution → flagged for executor review";
       const id = email.id;
       setInbox((m) =>
         m.some((x) => x.id === id)
           ? m
-          : [{ id, from: email.from, to: email.to, subject: email.subject, body: email.text.split(/\n{2,}/), receivedAt: email.receivedAt, stage: "arriving", institution: p.institution ?? "Unknown", summary, delta: matched && inEstate ? p.amount! : 0, matched, real }, ...m],
+          : [
+              {
+                id, from: email.from, to: email.to, subject: email.subject, body: email.text.split(/\n{2,}/), receivedAt: email.receivedAt,
+                stage: "arriving", institution: p.institution ?? "Unknown", summary,
+                delta: !review && matched && inEstate ? p.amount! : 0,
+                previous: asset?.value ?? null,
+                matched: !review && matched, real,
+                evidence: p.evidenceQuote ?? undefined,
+                review: review ? { parsed: p, viaAi } : undefined,
+              },
+              ...m,
+            ],
       );
-      setTimeout(() => setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "parsing" } : e))), 900);
+      setTimeout(() => setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "parsing" } : e))), review ? 300 : 900);
       setTimeout(() => {
-        setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "processed" } : e)));
-        if (!matched || !asset) return;
-        const patch: Partial<EstateAsset> = { note: `Confirmed by ${real ? "email" : "simulated email"} reply from ${p.institution}` };
-        if (p.productType && asset.category !== p.productType && asset.category !== "bank" && asset.category !== "savings") {
-          patch.category = p.productType;
-          patch.label = `${p.productType === "life_policy" ? "Life policy" : "Pension"}${p.reference ? ` ${p.reference}` : ""}${p.inTrust === false ? " (not in trust)" : ""}`;
-        }
-        if (!inEstate) patch.note = `Written in trust — paid outside the estate (${p.institution})`;
-        applyValue(asset.id, inEstate ? p.amount! : 0, patch, p.institution!);
-      }, 2600);
+        setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: review ? "review" : "processed" } : e)));
+        if (review || !matched || !asset) return;
+        const r = replyPatch(asset, p, real ? "email" : "simulated email");
+        applyValue(asset.id, r.value, r.patch, p.institution!);
+      }, review ? 900 : 2600);
     },
     [letters, assets, applyValue],
   );
+
+  const confirmReply = useCallback(
+    (id: string, assetId: string, value: number) => {
+      const e = inbox.find((x) => x.id === id);
+      const asset = assets.find((a) => a.id === assetId);
+      if (!e?.review || !asset || !Number.isFinite(value) || value < 0) return;
+      const institution = asset.institution.split(" / ")[0];
+      const r = replyPatch(asset, { ...e.review.parsed, amount: value, institution }, e.id.startsWith("paste-") ? "pasted reply" : "email");
+      applyValue(asset.id, r.value, r.patch, institution);
+      setInbox((m) =>
+        m.map((x) =>
+          x.id === id
+            ? { ...x, stage: "processed", matched: true, delta: r.value, previous: asset.value, institution, review: undefined, summary: `Confirmed by executor: ${asset.label} · ${gbp(value, 2)}${x.evidence ? ` — “${x.evidence}”` : ""}` }
+            : x,
+        ),
+      );
+    },
+    [inbox, assets, applyValue],
+  );
+
+  const dismissReply = useCallback((id: string) => {
+    setInbox((m) => m.map((x) => (x.id === id ? { ...x, stage: "processed", matched: false, review: undefined, summary: "Dismissed by executor — nothing applied" } : x)));
+  }, []);
 
   const simulateReply = useCallback(
     (which: "aviva" | "sw") => {
@@ -758,7 +810,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     inbox, view, setView, drawer, setDrawer, activity, toasts, flashAsset, engineRuns, compareChatbot, setCompareChatbot,
     demoLoaded, caseOpen, canInvestigate, loadDemo, loadDemoAndRun, addUploads, removeDoc, addAsset, removeAsset, addGift, removeGift,
     manualAssets, manualGifts, runInvestigation, skipAnimation, sendAllLetters, simulateReply, recordReply, reset, pushToast,
-    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs, ai, redraftLetter, taxInput, aiRun, ingestEmail, local, enableLocalAi: loadLocalModel,
+    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs, ai, redraftLetter, taxInput, aiRun, ingestEmail, confirmReply, dismissReply, local, enableLocalAi: loadLocalModel,
   };
 }
 

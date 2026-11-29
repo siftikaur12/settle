@@ -2,6 +2,7 @@ import type { Extraction } from "../extract";
 import { amountsIn } from "../extract";
 import type { TaxInput } from "../taxEngine";
 import { toExtraction, verifyAmount } from "./guards";
+import type { ParsedReply } from "../replyParser";
 import { runScenario, summarise, type ScenarioArgs } from "./scenario";
 
 export interface ChatMessage {
@@ -88,34 +89,46 @@ export async function extractTask(complete: CompleteFn, input: { lines: string[]
 
 // ---------- Replies ----------
 
-export const REPLY_SYSTEM = `You read replies from banks, insurers and pension providers sent to a UK estate's inbox.
-Given the email and the list of institutions the estate wrote to, return JSON:
-{"candidateId": string|null, "amount": number|null, "productType": "life_policy"|"pension"|null, "inTrust": boolean|null, "reference": string|null}
-- candidateId must be one of the provided ids, or null if the email is not from/about any of them.
-- amount is the value or sum payable at the date of death exactly as written in the email (no arithmetic). null if none.
-- inTrust: true if the policy is written in trust, false if explicitly not, else null.`;
+export const REPLY_SYSTEM = `You extract facts from UK bereavement correspondence for an estate administration tool.
+Given the reply and the list of institutions the estate wrote to, return JSON only:
+{"candidateId": string|null, "valueAtDeath": number|null, "valueText": string|null, "productType": "life_policy"|"pension"|null, "inTrust": boolean|null, "reference": string|null, "probateRequired": boolean|null, "otherAmounts": [{"amount": number, "meaning": string}], "actionsRequested": string[], "confidence": "high"|"medium"|"low", "evidenceQuote": string|null}
+- candidateId must be one of the provided ids, or null if the reply is not from/about any of them.
+- Return the value of the asset at the date of death, not prizes, interest, fees or premiums mentioned in passing (list those in otherAmounts).
+- Convert numbers written in words. If the reply doesn't state a value, valueAtDeath is null.
+- evidenceQuote must be copied exactly from the text. Never guess.`;
 
-export interface AiReply {
-  candidateId: string | null;
-  institution: string | null;
-  amount: number | null;
-  productType: "life_policy" | "pension" | null;
-  inTrust: boolean | null;
-  reference: string | null;
-}
+export type AiReply = ParsedReply;
 
 export async function replyTask(complete: CompleteFn, b: { from?: string; subject?: string; text: string; candidates: { id: string; institution: string }[] }): Promise<AiReply> {
   const candidates = b.candidates.slice(0, 30);
-  const prompt = `Institutions:\n${candidates.map((c) => `- ${c.id}: ${c.institution}`).join("\n")}\n\nFrom: ${b.from}\nSubject: ${b.subject}\n\n${String(b.text).slice(0, 6000)}`;
-  const r = parseJson<Record<string, unknown>>(await complete(REPLY_SYSTEM, [{ role: "user", content: prompt }], { json: true, maxTokens: 300 }));
+  const text = String(b.text);
+  const prompt = `Institutions:\n${candidates.map((c) => `- ${c.id}: ${c.institution}`).join("\n")}\n\nFrom: ${b.from}\nSubject: ${b.subject}\n\n${text.slice(0, 6000)}`;
+  const r = parseJson<Record<string, unknown>>(await complete(REPLY_SYSTEM, [{ role: "user", content: prompt }], { json: true, maxTokens: 500 }));
   const c = candidates.find((x) => x.id === r.candidateId);
+  const amount = verifyAmount(r.valueAtDeath ?? r.amount, text);
+  const squash = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+  const quote = typeof r.evidenceQuote === "string" && r.evidenceQuote.trim() && squash(text).includes(squash(r.evidenceQuote)) ? r.evidenceQuote.trim().slice(0, 300) : null;
+  const claimed = r.confidence === "high" || r.confidence === "medium" ? r.confidence : "low";
+  const others = Array.isArray(r.otherAmounts)
+    ? r.otherAmounts.flatMap((o) => {
+        const x = o as { amount?: unknown; meaning?: unknown };
+        const v = verifyAmount(x.amount, text);
+        return v === null ? [] : [{ amount: v, meaning: typeof x.meaning === "string" ? x.meaning.slice(0, 60) : "other amount" }];
+      })
+    : [];
   return {
     candidateId: c?.id ?? null,
     institution: c?.institution ?? null,
-    amount: verifyAmount(r.amount, String(b.text)),
+    amount,
     productType: r.productType === "life_policy" || r.productType === "pension" ? r.productType : null,
     inTrust: typeof r.inTrust === "boolean" ? r.inTrust : null,
     reference: typeof r.reference === "string" ? r.reference.slice(0, 40) : null,
+    valueText: typeof r.valueText === "string" ? r.valueText.slice(0, 80) : null,
+    evidenceQuote: quote,
+    otherAmounts: others.slice(0, 5),
+    probateRequired: typeof r.probateRequired === "boolean" ? r.probateRequired : null,
+    actionsRequested: Array.isArray(r.actionsRequested) ? r.actionsRequested.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 80)).slice(0, 5) : [],
+    confidence: amount === null || !quote ? "low" : claimed,
   };
 }
 

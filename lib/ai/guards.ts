@@ -1,3 +1,4 @@
+import { replyAmounts } from "../replyParser";
 import type { Extraction, Finding } from "../extract";
 import { amountsIn } from "../extract";
 import type { AssetCategory } from "../taxEngine";
@@ -58,5 +59,5 @@ export function toExtraction(raw: Record<string, unknown>, lines: string[], mode
 /** An AI-read reply amount is only accepted if it appears verbatim in the email. */
 export function verifyAmount(amount: unknown, text: string): number | null {
   if (typeof amount !== "number" || !Number.isFinite(amount)) return null;
-  return amountsIn(text).some((a) => near(a, amount)) ? amount : null;
+  return [...amountsIn(text), ...replyAmounts(text).map((x) => x.amount)].some((a) => near(a, amount)) ? amount : null;
 }
