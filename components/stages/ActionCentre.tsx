@@ -6,7 +6,7 @@ import { useSettle, type LetterStatus } from "../store";
 import { Card, CardHeader, Pill } from "../ui";
 import { BARCLAYS_PROBATE_THRESHOLD, type LetterSpec } from "@/lib/demoData";
 import { letterText } from "@/lib/estate";
-import { gbp } from "@/lib/format";
+import { gbp, money } from "@/lib/format";
 
 export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Verified" };
 
@@ -191,7 +191,7 @@ export function ActionCentre() {
                         <>
                           <AgentStep done={e.stage === "processed"} active={false}>Balance sheet updated (+{gbp(e.delta)}) · {e.institution} marked Verified</AgentStep>
                           <AgentStep done={e.stage === "processed"} active={false}>
-                            Tax engine re-run #{engineRuns.count}: IHT due {gbp(tax.totalTax)}{tax.totalTax ? "" : ` · headroom ${gbp(tax.headroom)}`}
+                            Tax engine re-run #{engineRuns.count}: IHT due {money(tax.totalTax)}{tax.totalTax ? "" : ` · headroom ${gbp(tax.headroom)}`}
                           </AgentStep>
                         </>
                       ) : (

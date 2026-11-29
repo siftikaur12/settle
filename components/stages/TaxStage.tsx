@@ -4,11 +4,12 @@ import { ArrowRight, Bot, Calculator, CircleCheck, CircleAlert, Gift, MessageSqu
 import { useSettle } from "../store";
 import { Card, CardHeader } from "../ui";
 import { EstateInputsPanel } from "./UploadStage";
-import { IHT } from "@/lib/taxEngine";
-import { gbp, ukDate } from "@/lib/format";
+import { IHT, ihtDueDate } from "@/lib/taxEngine";
+import { durationText, gbp, ukDate, money } from "@/lib/format";
+import { VALUATION_LABEL } from "@/lib/questions";
 
 export function TaxStage() {
-  const { tax, engineRuns, compareChatbot, setCompareChatbot, setTab, view, estate, isDemo, assets } = useSettle();
+  const { tax, engineRuns, compareChatbot, setCompareChatbot, setTab, view, estate, isDemo, assets, openQs, answers } = useSettle();
   const readOnly = view === "beneficiary";
   const gift = tax.gifts[0];
   const pensions = assets.filter((a) => a.category === "pension").map((a) => a.institution);
@@ -45,9 +46,9 @@ export function TaxStage() {
             <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-br from-slate-900 to-slate-800 px-6 py-5 text-white">
               <div>
                 <div className="text-xs font-medium uppercase tracking-wider text-slate-400">Total Inheritance Tax due</div>
-                <div key={tax.totalTax} className="text-4xl font-bold tabular-nums animate-[fadeUp_0.4s_ease-out]">{gbp(tax.totalTax)}</div>
+                <div key={tax.totalTax} className="text-4xl font-bold tabular-nums animate-[fadeUp_0.4s_ease-out]">{money(tax.totalTax)}</div>
                 <div className="mt-1 text-sm text-slate-300">
-                  {tax.totalTax === 0 ? `Headroom remaining: ${gbp(tax.headroom)}` : "Payable by the end of the sixth month after death"}
+                  {tax.totalTax === 0 ? `Headroom remaining: ${gbp(tax.headroom)}` : `Due by ${ukDate(ihtDueDate(estate.dateOfDeath))} (end of the sixth month after death) · interest after that`}
                 </div>
               </div>
               <div className="space-y-2 text-right">
@@ -89,10 +90,10 @@ export function TaxStage() {
 
           {recentGifts.map((gift) => (
             <Card key={gift.id}>
-              <CardHeader icon={<Gift className="h-4 w-4" />} title={`Why the ${gbp(gift.value)} gift becomes ${gbp(gift.chargeableValue)} chargeable`} subtitle={`${ukDate(gift.date)} to ${gift.recipient} · ${gift.yearsBeforeDeath} full years before death`} />
+              <CardHeader icon={<Gift className="h-4 w-4" />} title={`Why the ${gbp(gift.value)} gift becomes ${gbp(gift.chargeableValue)} chargeable`} subtitle={`${ukDate(gift.date)} to ${gift.recipient} · ${durationText(gift.date, estate.dateOfDeath)} before death (${gift.yearsBeforeDeath} full years for taper)`} />
               <ol className="space-y-3 px-5 py-4 text-sm">
                 <Step n={1} title="Within the 7-year window → Potentially Exempt Transfer has failed">
-                  Made {gift.yearsBeforeDeath} years before death, so it must be considered for IHT.
+                  Made {durationText(gift.date, estate.dateOfDeath)} before death, so it must be considered for IHT.
                 </Step>
                 <Step n={2} title={`Annual exemption for ${gift.taxYear}: −${gbp(gift.annualExemptionCurrentYear)}`}>
                   Each tax year allows {gbp(IHT.ANNUAL_EXEMPTION)} of gifts free of IHT.
@@ -149,6 +150,22 @@ export function TaxStage() {
             </div>
           </Card>
 
+          {openQs.length > 0 && (
+            <Card className="border-sky-200 bg-sky-50/50 px-5 py-4 text-sm text-sky-900">
+              <strong>Assumptions pending your answers:</strong>{" "}
+              {openQs.map((q) => ({ funeral: "funeral cost (none deducted yet)", bills: "final bills (none deducted yet)", otherGifts: "no other gifts", will: "home passes as entered on the Documents tab", valuation: "house valuation is open-market value" })[q]).join("; ")}.{" "}
+              {!readOnly && (
+                <button onClick={() => setTab("investigation")} className="font-semibold underline underline-offset-2">
+                  Answer on the Agent Log tab
+                </button>
+              )}
+            </Card>
+          )}
+          {answers.valuation === "estimate" && (
+            <Card className="border-amber-200 bg-amber-50/40 px-5 py-4 text-sm text-amber-900">
+              <strong>House valuation risk:</strong> based on “{VALUATION_LABEL.estimate.toLowerCase()}”. HMRC expects the open-market value at the date of death and can challenge it; get a RICS valuation or 2–3 agent appraisals before filing.
+            </Card>
+          )}
           {tax.estate.pendingAssets.length > 0 && (
             <Card className="border-amber-200 bg-amber-50/40 px-5 py-4 text-sm text-amber-900">
               <strong>Pending:</strong> {tax.estate.pendingAssets.map((a) => a.label).join(", ")} — not yet counted. The engine re-runs automatically when institutions reply.
@@ -164,7 +181,7 @@ export function TaxStage() {
             <MessageSquare className="h-5 w-5 text-slate-500" />
             <div>
               <div className="font-semibold text-slate-900">Compare vs. Generic Chatbot</div>
-              <div className="text-sm text-slate-500">What a general-purpose AI assistant typically gets wrong on this estate</div>
+              <div className="text-sm text-slate-500">Typical errors from a general-purpose AI assistant on this estate (illustrative)</div>
             </div>
           </div>
           <button
@@ -184,7 +201,8 @@ export function TaxStage() {
                 <li>✗ “The £5,000 gift was within 7 years, so add it back — it uses £5,000 of the nil-rate band.”</li>
                 <li>✗ “New rules bring pensions into IHT, so include both pension pots in the estate.”</li>
                 <li>✗ “You’ll need a Grant of Probate before Barclays will release anything.”</li>
-                <li>✗ Misses the £180/mo Scottish Widows pension and the Midlands workplace pension entirely.</li>
+                <li>✗ Misses the £180/mo Scottish Widows payment and the Midlands workplace pension, or confidently calls the Scottish Widows payment a pension without checking.</li>
+                <li>✗ Assumes no funeral costs, debts or other gifts instead of asking.</li>
                 <li>✗ Arithmetic done in free text — no citations, no reproducibility.</li>
               </ul>
             </div>
@@ -195,8 +213,9 @@ export function TaxStage() {
               <ul className="space-y-2 text-sm text-emerald-900/90">
                 <li>✓ Annual exemption {gbp(3000)} + one-year carry-forward {gbp(3000)} → gift chargeable value <strong>{gbp(gift?.chargeableValue ?? 0)}</strong>.</li>
                 <li>✓ Pensions join the estate only for deaths from 6 April 2027 — death was 14 Sep 2026, so <strong>excluded</strong>.</li>
-                <li>✓ Barclays balance {gbp(18450)} is under Barclays’ £50,000 threshold → close now, no probate needed.</li>
-                <li>✓ Cross-document matching found 3 assets the paperwork never declared.</li>
+                <li>✓ Barclays balance {gbp(18450)} is under Barclays’ £50,000 sole-account limit (barclays.co.uk/bereavement) → close now, no probate needed.</li>
+                <li>✓ Cross-document matching found 3 undeclared items, and asks Scottish Widows what the product is instead of guessing.</li>
+                <li>✓ Asks the executor about funeral costs, bills, other gifts, the will and the valuation basis.</li>
                 <li>✓ Deterministic, unit-tested engine; every figure cites its source.</li>
               </ul>
             </div>

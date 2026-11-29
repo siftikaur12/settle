@@ -8,7 +8,7 @@ import { Card, CardHeader } from "../ui";
 import { gbp, ukDate } from "@/lib/format";
 
 export function UploadStage() {
-  const { docs, loadDemo, addUploads, removeDoc, setDrawer, runInvestigation, demoLoaded, phase, pushToast, isDemo, canInvestigate } = useSettle();
+  const { docs, loadDemo, addUploads, removeDoc, setDrawer, runInvestigation, phase, pushToast, isDemo, canInvestigate } = useSettle();
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -62,7 +62,13 @@ export function UploadStage() {
         >
           <Upload className="mb-3 h-8 w-8 text-slate-400" />
           <div className="font-medium text-slate-800">Drag &amp; drop estate documents</div>
-          <div className="text-sm text-slate-500">Bank statements, policy letters, payslips — PDF or image</div>
+          <div className="text-sm text-slate-500">Statements, policy letters, dividend statements, bills — PDF or photo. Read in your browser.</div>
+          <div className="mt-3 text-xs text-slate-500" onClick={(e) => e.stopPropagation()}>
+            No file to hand? Try a sample:{" "}
+            <a href="/samples/Computershare_Dividend_Statement.pdf" download className="font-medium text-emerald-700 underline underline-offset-2">dividend statement (PDF)</a>
+            {" · "}
+            <a href="/samples/British_Gas_Final_Bill.jpg" download className="font-medium text-emerald-700 underline underline-offset-2">final energy bill (photo)</a>
+          </div>
           <input
             ref={inputRef}
             type="file"
@@ -90,7 +96,14 @@ export function UploadStage() {
                   <button onClick={() => setDrawer({ docId: d.id })} className="min-w-0 flex-1 text-left">
                     <div className="truncate font-mono text-sm font-medium text-slate-800">{d.fileName}</div>
                     <div className="truncate text-xs text-slate-500">
-                      {d.size} · {d.description}
+                      {d.size} ·{" "}
+                      {d.origin === "demo"
+                        ? d.description
+                        : d.readStatus === "reading"
+                          ? <span className="text-sky-700">Reading{d.kind === "image" ? " (OCR)" : ""}…</span>
+                          : d.readStatus === "failed"
+                            ? <span className="text-rose-600">Couldn&apos;t read — add its figures manually</span>
+                            : <span className="text-emerald-700">{d.extraction?.docType}{d.extraction?.institution ? ` · ${d.extraction.institution}` : ""} · {d.extraction?.findings.length ? `${d.extraction.findings.length} finding${d.extraction.findings.length === 1 ? "" : "s"}` : "nothing recognised"}</span>}
                     </div>
                   </button>
                   <button onClick={() => setDrawer({ docId: d.id })} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Preview">
@@ -120,8 +133,8 @@ export function UploadStage() {
             {isDemo ? "Load the Margaret Hale demo case or upload a document to start." : "Add at least one asset, gift or document to start the investigation."}
           </p>
         )}
-        {isDemo && !demoLoaded && docs.length > 0 && (
-          <p className="text-center text-xs text-slate-500">Uploaded files are previewable and queued for manual review in this demo build.</p>
+        {phase === "done" && docs.some((d) => d.origin === "upload") && (
+          <p className="text-center text-xs text-slate-500">New uploads are read and added to the agent log automatically.</p>
         )}
       </div>
     </div>
@@ -149,7 +162,7 @@ export function EstateInputsPanel({ compact = false }: { compact?: boolean }) {
           </div>
         </label>
         <label className="block">
-          <span className="font-medium text-slate-700">Liabilities (debts, funeral costs)</span>
+          <span className="font-medium text-slate-700">Other debts (mortgage, loans, cards)</span>
           <div className="mt-1 flex items-center rounded-lg border border-slate-300 bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
             <span className="pl-3 text-slate-500">£</span>
             <input

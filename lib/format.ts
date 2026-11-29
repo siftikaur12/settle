@@ -23,3 +23,6 @@ export function durationText(fromIso: string, toIso: string) {
   const y = `${years} year${years === 1 ? "" : "s"}`;
   return months ? `${y} ${months} month${months === 1 ? "" : "s"}` : y;
 }
+
+/** Whole pounds when exact, otherwise pounds and pence. */
+export const money = (n: number) => gbp(n, Number.isInteger(n) ? 0 : 2);

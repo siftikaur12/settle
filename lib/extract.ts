@@ -137,12 +137,14 @@ export function extractFromText(rawLines: string[], ctx: { deceasedName: string 
   const isFuneral = has(/\bfuneral\b/i) && has(/\binvoice\b|\baccount\b|\bestimate\b|\btotal\b/i);
   const isCouncil = has(/\bcouncil tax\b/i);
   const isCare = has(/\bcare home\b|\bresidential care\b|\bnursing (home|care)\b/i) && has(/\bfees?\b|\binvoice\b/i);
-  const isUtility = inst?.type === "utility" || has(/\b(final|closing) (bill|account|statement)\b.*\b(energy|gas|electricity|water)\b|\b(electricity|gas|water) (bill|charges)\b/i);
+  const isUtility = inst?.type === "utility" || (has(/\bfinal (bill|statement)\b/i) && has(/\b(gas|electricity|energy|water)\b/i)) || has(/\b(final|closing) (bill|account|statement)\b.*\b(energy|gas|electricity|water)\b|\b(electricity|gas|water) (bill|charges)\b/i);
   const liabilityPhrases = [/total (amount )?(now )?due/i, /amount (now )?due/i, /balance (now )?due/i, /amount owed|balance owed|you owe/i, /outstanding balance|balance outstanding/i, /total to pay|please pay/i, /\btotal\b/i];
 
   if (isShares) {
     docType = "Dividend / shareholding statement";
-    const company = text.match(/([A-Z][A-Za-z&.'\- ]{2,40}?\s(?:Holdings\s)?(?:plc|PLC|Plc))\b/)?.[1]?.trim();
+    const company = [...text.matchAll(/([A-Z][A-Za-z&.'\- ]{2,40}?\s(?:Holdings\s)?(?:plc|PLC|Plc))\b/g)]
+      .map((m) => m[1].trim())
+      .find((c) => !INSTITUTIONS.some((i) => i.type === "registrar" && i.re.test(c)));
     const sharesLine = firstLine(lines, /(shares? held|number of shares|holding)\b.*\d/i);
     const shares = sharesLine >= 0 ? lines[sharesLine].match(/(\d{1,3}(?:,\d{3})+|\d+)(?=\s*(?:ordinary\s)?shares?\b)|(?:shares? held|number of shares|holding)[^\d£]*(\d{1,3}(?:,\d{3})+|\d+)/i) : null;
     const count = shares ? (shares[1] ?? shares[2]) : null;

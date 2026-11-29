@@ -6,7 +6,7 @@ import { Card, CardHeader, Pill } from "./ui";
 import { ASSET_ICON } from "./stages/InvestigationStage";
 import { STATUS_LABEL } from "./stages/ActionCentre";
 import { Stat } from "./stages/BalanceSheetStage";
-import { gbp, ukDate } from "@/lib/format";
+import { gbp, ukDate, money } from "@/lib/format";
 
 export function BeneficiaryView() {
   const { assets, tax, letters, letterStatus, activity, phase, estate } = useSettle();
@@ -38,7 +38,7 @@ export function BeneficiaryView() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Confirmed estate value" value={gbp(tax.estate.grossEstate)} />
-        <Stat label="Inheritance tax due" value={gbp(tax.totalTax)} tone="emerald" />
+        <Stat label="Inheritance tax due" value={money(tax.totalTax)} tone="emerald" />
         <Stat label="Institutions verified" value={`${verified} of ${letters.length}`} tone="amber" />
       </div>
 

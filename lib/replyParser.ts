@@ -67,7 +67,7 @@ export function parseReply(email: Pick<InboundEmail, "from" | "subject" | "text"
     if (all.length) amount = Math.max(...all);
   }
   const t = email.text;
-  const productType = /\bnot a pension\b/i.test(t) || /life (assurance|policy|cover|insurance)|whole of life|sum assured/i.test(t) ? "life_policy" : /\bpension\b|drawdown|annuity/i.test(t) ? "pension" : null;
+  const productType = /\bnot a pension\b/i.test(t) || /life (assurance|policy|cover|insurance)|whole of life|sum assured|policy payout/i.test(t) ? "life_policy" : /\bpension\b|drawdown|annuity/i.test(t) ? "pension" : null;
   const inTrust = /not (been )?(written|held|placed) in trust/i.test(t) ? false : /(written|held|placed) in (a )?trust/i.test(t) ? true : null;
   const reference = t.match(/\b(?:policy|plan|account)\s+(?:number\s+|no\.?\s*)?([A-Z]{1,4}-?[A-Z0-9]*\d{4,}[A-Z0-9-]*)/)?.[1] ?? null;
   return { candidateId: c?.id ?? null, institution: c?.institution ?? null, amount, productType, inTrust, reference };

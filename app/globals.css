@@ -29,3 +29,8 @@ body {
     transform: translateX(0);
   }
 }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+}

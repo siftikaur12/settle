@@ -12,21 +12,43 @@ Built for a live hackathon demo: all state is in-memory, no database or API keys
 - A carousel explains the workflow on first visit. Reopen it any time with **How it works**.
 - Tabs unlock step by step. Clicking a locked tab explains what to do next and offers a one-click shortcut.
 
-## Demo script (≈3 minutes)
+## Demo script (≈4 minutes)
 
 0. On the sign-in screen click **Continue as guest**.
-1. **Documents** — click **Load Margaret Hale Demo Case (4 Files)**. Click any file to preview it. (Real PDF/image drag-and-drop also works.)
+1. **Documents** — click **Load Margaret Hale Demo Case (4 Files)**. Click any file to preview it.
 2. **Run Agent Investigation** — the live log parses each file and cross-matches:
    - £42/mo Barclays DD ↔ Aviva letter → active life policy (value pending)
-   - £180/mo Scottish Widows DD with no paperwork → undeclared personal pension
+   - £180/mo Scottish Widows DD with no paperwork → **pension or life policy**: Scottish Widows sells both, so the letter asks for details of every policy held
    - Midlands Engineering payslip deduction → workplace pension + Pension Tracing Service task
-   - £5,000 to D Hale (12 Mar 2023) → Potentially Exempt Transfer
-3. **Balance Sheet** — every line has a `[Source]` badge that opens the exact highlighted snippet.
-4. **IHT Engine** — transparent breakdown: £5,000 gift → £0 chargeable (annual exemption + carry-forward), NRB + RNRB → **£0 IHT**. Toggle the £325,000 transferred spouse NRB to show the excepted-estate threshold doubling. Open **Compare vs. Generic Chatbot**.
-5. **Action Centre** — Barclays “close now, no probate needed” banner, 5 ready-to-send letters (Reply-To the estate inbox). Click **Send all 5**, then **Simulate Aviva Email Reply** → email arrives, balance sheet +£31,400, tax engine re-runs, Aviva → *Verified*.
-6. Toggle **Beneficiary view** for the read-only family status page.
+   - £5,000 to D Hale (12 Mar 2023) → Potentially Exempt Transfer, 3 years 6 months before death (3 full years for taper)
+   - **ASK** lines: the agent asks instead of assuming (funeral cost, final bills, other gifts, the will, the basis of the house valuation). Answer them in the card under the log (**Fill demo costs** enters a £4,750 funeral and £312.40 council tax).
+3. **Try a new file** — drop `public/samples/Computershare_Dividend_Statement.pdf` (shares found → letter to the registrar) or `British_Gas_Final_Bill.jpg` (OCR → £148.62 liability) on the Documents tab. Both can also be downloaded from links on the upload box. Any PDF with a text layer, or any photo, is read in the browser (pdf.js / tesseract.js) by the deterministic rules in `lib/extract.ts`, and every finding cites the line it came from.
+4. **Balance Sheet** — every line, including liabilities, has a `[Source]` badge that opens the exact highlighted snippet.
+5. **IHT Engine** — £5,000 gift → £0 chargeable (annual exemption + carry-forward), NRB + RNRB → **£0 IHT** but not an excepted estate. Toggle the £325,000 transferred spouse NRB to show the excepted-estate threshold doubling.
+6. **Action Centre** — Barclays “close now” banner (Barclays needs a grant above £50,000 across sole accounts — barclays.co.uk/bereavement, checked Nov 2026). **Send all**, then:
+   - **Simulate Aviva Email Reply** → +£31,400, headroom falls to £18,150.
+   - **Simulate Scottish Widows Reply** → it's a £40,000 life policy not written in trust → the estate now owes IHT (about £6,656 with the demo funeral and bills deducted), due by 31 March 2027.
+7. **Probate Pack** — draft IHT400 summary, schedule checklist (IHT402–IHT435), IHT403 gifts, IHT406 accounts and a pre-filled PA1P / PA1A probate application. **Print / save as PDF**.
+8. Toggle **Beneficiary view** for the read-only family status page.
 
 The ↺ button in the header resets the demo.
+
+## Live estate inbox (real email)
+
+Replies are parsed by deterministic rules in `lib/replyParser.ts` (institution, amount, life policy vs pension, in trust or not). Simulated replies use the same parser. To accept real email:
+
+1. Create a free [Postmark](https://postmarkapp.com) server. Its **Default Inbound Stream** gives an address like `abc123@inbound.postmarkapp.com`.
+2. In that stream's settings, set the webhook URL to `https://<your-host>/api/inbound` (append `?key=<secret>` and set `INBOUND_WEBHOOK_KEY=<secret>` to lock it down).
+3. Start the app with `INBOUND_ADDRESS=abc123@inbound.postmarkapp.com npm start`.
+
+Each estate then shows a real address such as `abc123+margaret.hale@inbound.postmarkapp.com`. Email it from any phone, e.g. “Midlands Engineering confirm the pension fund value is £12,500”, and the balance sheet and tax position update within seconds. Messages are held in server memory, so this needs a long-running server (`npm start` on a VM), not serverless.
+
+Test without Postmark:
+
+```bash
+curl -X POST localhost:3000/api/inbound -H 'content-type: application/json' \
+  -d '{"From":"judge@example.com","MailboxHash":"margaret.hale","Subject":"Aviva","TextBody":"Aviva confirm the policy payout is £31,400"}'
+```
 
 ## Tax engine
 
@@ -67,6 +89,11 @@ app/                    Next.js entry (page.tsx renders the client app)
 components/store.tsx    In-memory state, agent log animation, reply simulator
 components/AuthScreen.tsx, EstateSetup.tsx, Onboarding.tsx   Sign-in / guest, estate setup form, how-it-works carousel
 lib/estate.ts, lib/session.ts   Estate profile, generic letters, localStorage accounts
+lib/extract.ts          Deterministic document extraction (institutions, balances, shares, bills)
+lib/replyParser.ts      Deterministic institution-reply parser
+lib/questions.ts        Executor questions (funeral, bills, gifts, will, valuation)
+app/api/inbound         Inbound email webhook + polling endpoint
+scripts/make_samples.py Generates the sample upload files
 components/stages/      Documents, Agent Log, Balance Sheet, IHT Engine, Action Centre
 components/             Document drawer, beneficiary view, shared UI
 lib/taxEngine.ts        Deterministic IHT rules engine

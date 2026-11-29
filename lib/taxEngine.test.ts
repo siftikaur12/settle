@@ -163,3 +163,16 @@ describe("pension rule from April 2027", () => {
     expect(r.estate.grossEstate).toBe(100_000);
   });
 });
+
+import { ihtDueDate } from "./taxEngine";
+import { durationText } from "./format";
+
+describe("dates", () => {
+  it("IHT is due at the end of the sixth month after the month of death", () => {
+    expect(ihtDueDate("2026-09-14")).toBe("2027-03-31");
+    expect(ihtDueDate("2026-08-31")).toBe("2027-02-28");
+  });
+  it("describes the D Hale gift consistently with whole-year taper", () => {
+    expect(durationText("2023-03-12", "2026-09-14")).toBe("3 years 6 months");
+  });
+});

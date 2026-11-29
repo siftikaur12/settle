@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, FileText, Bot, Scale, Calculator, Send, RotateCcw, Mail, Lock, CircleCheck, BookOpen, LogOut, Pencil, Sparkles, ArrowRight, UserRound } from "lucide-react";
+import { Eye, FileText, Bot, Scale, Calculator, Send, RotateCcw, Mail, Lock, CircleCheck, BookOpen, LogOut, Pencil, Sparkles, ArrowRight, UserRound, FileCheck2 } from "lucide-react";
 import { SettleProvider, useSettle, type Tab } from "./store";
 import { UploadStage } from "./stages/UploadStage";
 import { InvestigationStage } from "./stages/InvestigationStage";
 import { BalanceSheetStage } from "./stages/BalanceSheetStage";
 import { TaxStage } from "./stages/TaxStage";
 import { ActionCentre } from "./stages/ActionCentre";
+import { ProbatePack } from "./stages/ProbatePack";
 import { BeneficiaryView } from "./BeneficiaryView";
 import { DocumentDrawer } from "./DocumentDrawer";
 import { Onboarding } from "./Onboarding";
@@ -24,6 +25,7 @@ const TABS: { id: Tab; step: string; label: string; icon: React.ReactNode }[] = 
   { id: "balance", step: "3", label: "Balance Sheet", icon: <Scale className="h-4 w-4" /> },
   { id: "tax", step: "4", label: "IHT Engine", icon: <Calculator className="h-4 w-4" /> },
   { id: "actions", step: "5", label: "Action Centre", icon: <Send className="h-4 w-4" /> },
+  { id: "probate", step: "6", label: "Probate Pack", icon: <FileCheck2 className="h-4 w-4" /> },
 ];
 
 type Gate = { kind: "loading" } | { kind: "auth" } | { kind: "guest" } | { kind: "account"; account: Account; editing?: boolean };
@@ -123,7 +125,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: str
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-white shadow-sm">
@@ -215,17 +217,18 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: str
             {tab === "balance" && <BalanceSheetStage />}
             {tab === "tax" && <TaxStage />}
             {tab === "actions" && <ActionCentre />}
+            {tab === "probate" && <ProbatePack />}
           </>
         )}
       </main>
 
-      <footer className="mx-auto max-w-7xl px-6 pb-10 text-center text-xs text-slate-400">
+      <footer className="no-print mx-auto max-w-7xl px-6 pb-10 text-center text-xs text-slate-400">
         Demo only — not legal or tax advice. IHT figures computed by a deterministic rules engine using 2026/27 thresholds.
       </footer>
 
       <DocumentDrawer />
 
-      <div className="fixed bottom-6 right-6 z-50 space-y-2">
+      <div className="no-print fixed bottom-6 right-6 z-50 space-y-2">
         {toasts.map((t) => (
           <div key={t.id} className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl animate-[fadeUp_0.3s_ease-out]">
             <CircleCheck className="h-4 w-4 text-emerald-400" /> {t.text}
