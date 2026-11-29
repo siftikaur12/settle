@@ -1,14 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { CircleCheck, MessageCircleQuestion, Pencil } from "lucide-react";
+import { CircleCheck, MessageCircleQuestion, Pencil, Flower2, Receipt, CalendarDays, ScrollText, HeartHandshake, House } from "lucide-react";
 import { useSettle } from "./store";
-import { Card, CardHeader } from "./ui";
 import { gbp } from "@/lib/format";
 import { DEMO_ANSWERS, LATE_SPOUSE_LABEL, VALUATION_LABEL, WILL_LABEL, billsTotal, type Bills, type LateSpouseAnswer, type QuestionId, type ValuationAnswer, type WillAnswer } from "@/lib/questions";
 import { GIFT_EXEMPTION_LABEL, type GiftExemption } from "@/lib/taxEngine";
 
 const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100";
+
+const Q_ICON: Record<QuestionId, React.ReactNode> = {
+  funeral: <Flower2 className="h-5 w-5" />,
+  bills: <Receipt className="h-5 w-5" />,
+  otherGifts: <CalendarDays className="h-5 w-5" />,
+  will: <ScrollText className="h-5 w-5" />,
+  lateSpouse: <HeartHandshake className="h-5 w-5" />,
+  valuation: <House className="h-5 w-5" />,
+};
 
 const TITLE: Record<QuestionId, { q: string; why: string }> = {
   funeral: { q: "What did the funeral cost?", why: "Reasonable funeral costs (including a headstone) are deductible from the estate for IHT." },
@@ -37,12 +45,16 @@ export function ExecutorQuestions() {
   };
 
   return (
-    <Card className={openQs.length ? "border-sky-200" : ""}>
-      <CardHeader
-        icon={<MessageCircleQuestion className="h-4 w-4" />}
-        title={openQs.length ? `Settle needs ${openQs.length} answer${openQs.length === 1 ? "" : "s"} from you` : "All agent questions answered"}
-        subtitle="The agent asks instead of assuming. Every answer updates the balance sheet and tax position."
-        right={
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-600">
+            <MessageCircleQuestion className="h-4 w-4" /> Executor questions
+          </div>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-emerald-800">{openQs.length ? "A few quick questions to complete the picture" : "All questions answered — thank you"}</h2>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">HMRC asks about these for every estate. Answer what you know; you can change any answer later.</p>
+        </div>
+        {
           isDemo && (answers.funeral === undefined || answers.bills === undefined) ? (
             <button
               onClick={() => {
@@ -53,18 +65,21 @@ export function ExecutorQuestions() {
             >
               Fill demo costs
             </button>
-          ) : undefined
-        }
-      />
-      <ul className="divide-y divide-slate-100">
-        {questions.map((q) => {
+          ) : null}
+      </div>
+      <ul className="space-y-4">
+        {questions.map((q, idx) => {
           const answered = answers[q] !== undefined;
           return (
-            <li key={q} className="px-5 py-4">
+            <li key={q} className={`rounded-2xl p-5 shadow-[0_4px_20px_-4px_rgba(28,71,116,0.08)] transition sm:p-6 ${answered ? "bg-white/70" : "bg-white"}`}>
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 font-medium text-slate-900">
-                    {answered ? <CircleCheck className="h-4 w-4 text-emerald-600" /> : <span className="h-2 w-2 rounded-full bg-sky-500" />}
+                <div className="flex items-start gap-3">
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${answered ? "bg-emerald-50 text-emerald-600" : "bg-[#f3f1e2] text-emerald-700"}`}>
+                    {answered ? <CircleCheck className="h-5 w-5" /> : Q_ICON[q]}
+                  </div>
+                  <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">Question {idx + 1} of {questions.length}</div>
+                  <div className="font-semibold text-emerald-800">
                     {q === "valuation" ? `Where did the ${gbp(inputs.residenceValue)} house valuation come from?` : TITLE[q].q}
                   </div>
                   {!answered && <p className="mt-0.5 text-xs text-slate-500">{TITLE[q].why}</p>}
@@ -72,6 +87,7 @@ export function ExecutorQuestions() {
                   {answered && q === "valuation" && answers.valuation === "estimate" && (
                     <p className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">HMRC may challenge an estimate. Get a RICS valuation or 2–3 estate agent appraisals before filing.</p>
                   )}
+                  </div>
                 </div>
                 {answered && (
                   <button onClick={() => clearAnswer(q)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Change answer">
@@ -80,7 +96,7 @@ export function ExecutorQuestions() {
                 )}
               </div>
               {!answered && (
-                <div className="mt-3">
+                <div className="mt-4 sm:pl-12">
                   {q === "funeral" && (
                     <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => (e.preventDefault(), funeral !== "" && setAnswer("funeral", num(funeral)))}>
                       <span className="text-sm text-slate-500">£</span>
@@ -176,6 +192,6 @@ export function ExecutorQuestions() {
           );
         })}
       </ul>
-    </Card>
+    </section>
   );
 }

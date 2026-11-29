@@ -74,7 +74,7 @@ export function AskSettle() {
   if (!caseOpen) return null;
 
   return (
-    <div className="no-print fixed bottom-6 left-6 z-50">
+    <div className="no-print fixed bottom-24 left-6 z-50">
       {open ? (
         <div className="flex h-[min(560px,80vh)] w-[min(400px,calc(100vw-3rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
           <div className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">

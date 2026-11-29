@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react";
 import {
   ArrowRight, Bot, CircleCheck, FileText, Gift, House, Info, Landmark, Link2, LoaderCircle, Mail, PiggyBank,
-  Shield, Briefcase, TriangleAlert, Wallet, MessageCircleQuestion,
+  Shield, Briefcase, TriangleAlert, Wallet, MessageCircleQuestion, Check, TrendingDown,
 } from "lucide-react";
 import { useSettle } from "../store";
 import { ExecutorQuestions } from "../ExecutorQuestions";
-import { Card, CardHeader, Pill } from "../ui";
+import { Card, Pill } from "../ui";
 import type { LogKind } from "@/lib/demoData";
 import { gbp, ukDate } from "@/lib/format";
 
@@ -30,8 +30,10 @@ export const ASSET_ICON: Record<string, React.ReactNode> = {
   other: <Wallet className="h-4 w-4" />,
 };
 
+const CATEGORY_LABEL: Record<string, string> = { property: "Property", savings: "Savings", bank: "Bank account", life_policy: "Life policy", pension: "Pension", other: "Other asset" };
+
 export function InvestigationStage() {
-  const { log, logIndex, phase, docs, setDrawer, assets, gifts, revealed, setTab, skipAnimation, estate, aiRun, isDemo, ai } = useSettle();
+  const { log, logIndex, phase, docs, setDrawer, assets, gifts, revealed, setTab, skipAnimation, estate, aiRun, isDemo, ai, tax, totalLiabilities, openQs } = useSettle();
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -41,9 +43,37 @@ export function InvestigationStage() {
   const visibleAssets = assets.filter((a) => revealed.has(a.id));
   const visibleGifts = gifts.filter((g) => revealed.has(g.id));
 
+  const needCheck = visibleAssets.filter((a) => a.value === null || a.status === "pending").length;
+  const docLabel = (a: (typeof assets)[number]) => (a.source === "executor" ? "Entered by executor" : docName(a.source.docId));
+
   return (
     <div className="space-y-6">
-    <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
+    {phase === "done" && (
+      <section className="relative overflow-hidden rounded-2xl bg-white p-6 shadow-[0_4px_24px_-4px_rgba(28,71,116,0.10)] animate-[fadeUp_0.4s_ease-out]">
+        <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-sky-200/50 blur-3xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-emerald-800">
+              <span className="relative flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-300 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-600" />
+              </span>
+              {visibleAssets.length} asset{visibleAssets.length === 1 ? "" : "s"} found{needCheck ? `, ${needCheck} need${needCheck === 1 ? "s" : ""} checking` : ", all with values"}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              <span className="flex items-center gap-1.5 rounded-full bg-[#f3f1e2] px-3 py-1 text-slate-700"><FileText className="h-3.5 w-3.5 text-emerald-600" /> {docs.length} document{docs.length === 1 ? "" : "s"} read</span>
+              <span className="flex items-center gap-1.5 rounded-full bg-[#f3f1e2] px-3 py-1 text-slate-700"><Landmark className="h-3.5 w-3.5 text-emerald-600" /> {gbp(tax.estate.grossEstate)} gross assets identified</span>
+              <span className="flex items-center gap-1.5 rounded-full bg-[#f3f1e2] px-3 py-1 text-slate-700"><TrendingDown className="h-3.5 w-3.5 text-emerald-600" /> {gbp(totalLiabilities)} deductions found</span>
+              {visibleGifts.length > 0 && <span className="flex items-center gap-1.5 rounded-full bg-[#f3f1e2] px-3 py-1 text-slate-700"><Gift className="h-3.5 w-3.5 text-emerald-600" /> {visibleGifts.length} lifetime gift{visibleGifts.length === 1 ? "" : "s"}</span>}
+            </div>
+          </div>
+          <div className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-slate-700">
+            {openQs.length ? <><b className="text-emerald-800">{openQs.length} quick question{openQs.length === 1 ? "" : "s"}</b> below</> : <><CircleCheck className="mr-1 inline h-4 w-4 text-emerald-600" />All questions answered</>}
+          </div>
+        </div>
+      </section>
+    )}
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
@@ -122,36 +152,66 @@ export function InvestigationStage() {
           </div>
         </Card>
 
-        <Card>
-          <CardHeader icon={<Landmark className="h-4 w-4" />} title="Asset Discovery" subtitle={`${visibleAssets.length} of ${assets.length} assets identified`} />
-          <ul className="divide-y divide-slate-100">
-            {visibleAssets.map((a) => (
-              <li key={a.id} className="flex items-center gap-3 px-5 py-3 animate-[fadeUp_0.35s_ease-out]">
-                <div className="rounded-lg bg-slate-100 p-2 text-slate-600">{ASSET_ICON[a.category]}</div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-slate-900">
-                    {a.institution} — {a.label}
+        <section>
+          <div className="mb-3 flex items-end justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-emerald-800">Document audit trail</h2>
+              <p className="text-sm text-slate-500">{visibleAssets.length} of {assets.length} assets identified · each one cited to its source</p>
+            </div>
+          </div>
+          <div className="relative space-y-4 pl-8">
+            <div className="absolute bottom-3 left-[9px] top-3 w-0.5 rounded bg-slate-200" />
+            {visibleAssets.map((a) => {
+              const check = a.value === null || a.status === "pending";
+              return (
+                <div key={a.id} className="relative animate-[fadeUp_0.35s_ease-out]">
+                  <div className={`absolute -left-8 top-4 flex h-5 w-5 items-center justify-center rounded-full ring-4 ring-[#f3f1e2] ${check ? "bg-amber-500 text-white" : "bg-emerald-600 text-white"}`}>
+                    {check ? <span className="text-[11px] font-bold">!</span> : <Check className="h-3 w-3" />}
                   </div>
-                  <div className="truncate text-xs text-slate-500">{a.note}</div>
+                  <div className={`rounded-xl p-4 shadow-[0_4px_20px_-4px_rgba(28,71,116,0.08)] ${check ? "bg-amber-50/70" : "bg-white"}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          <span className={check ? "text-amber-700" : "text-emerald-600"}>{check ? "Needs quick check" : CATEGORY_LABEL[a.category] ?? "Asset"}</span>
+                          <span>·</span>
+                          <span className="truncate normal-case tracking-normal">{docLabel(a)}</span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 font-semibold text-emerald-800">
+                          <span className="text-slate-500">{ASSET_ICON[a.category]}</span> {a.institution} — {a.label}
+                        </div>
+                      </div>
+                      {a.value === null ? <Pill tone="pending">Value pending</Pill> : <span className="shrink-0 text-base font-semibold text-emerald-800">{gbp(a.value)}</span>}
+                    </div>
+                    <p className="mt-1.5 text-sm text-slate-600">{a.note}</p>
+                    {a.source !== "executor" && (
+                      <button onClick={() => setDrawer(a.source as { docId: string; snippetId?: string })} className="mt-2 text-xs font-medium text-emerald-600 hover:text-emerald-800">
+                        View source excerpt ↗
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {a.value === null ? <Pill tone="pending">Value pending</Pill> : <span className="text-sm font-semibold text-slate-900">{gbp(a.value)}</span>}
-              </li>
-            ))}
+              );
+            })}
             {visibleGifts.map((g) => (
-              <li key={g.id} className="flex items-center gap-3 bg-fuchsia-50/40 px-5 py-3 animate-[fadeUp_0.35s_ease-out]">
-                <div className="rounded-lg bg-fuchsia-100 p-2 text-fuchsia-700">
-                  <Gift className="h-4 w-4" />
+              <div key={g.id} className="relative animate-[fadeUp_0.35s_ease-out]">
+                <div className="absolute -left-8 top-4 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-white ring-4 ring-[#f3f1e2]">
+                  <Gift className="h-3 w-3" />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-slate-900">Gift to {g.recipient} — {ukDate(g.date)}</div>
-                  <div className="text-xs text-slate-500">{g.date < `${Number(estate.dateOfDeath.slice(0, 4)) - 7}${estate.dateOfDeath.slice(4)}` ? "Over 7 years before death · exempt" : "Potentially Exempt Transfer · 7-year rule applies"}</div>
+                <div className="rounded-xl bg-white p-4 shadow-[0_4px_20px_-4px_rgba(28,71,116,0.08)]">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">Lifetime gift</div>
+                      <div className="font-semibold text-emerald-800">Gift to {g.recipient} — {ukDate(g.date)}</div>
+                    </div>
+                    <span className="text-base font-semibold text-emerald-800">{gbp(g.value)}</span>
+                  </div>
+                  <p className="mt-1.5 text-sm text-slate-600">{g.date < `${Number(estate.dateOfDeath.slice(0, 4)) - 7}${estate.dateOfDeath.slice(4)}` ? "Over 7 years before death · exempt" : "Potentially exempt transfer · 7-year rule applies"}</p>
                 </div>
-                <span className="text-sm font-semibold text-slate-900">{gbp(g.value)}</span>
-              </li>
+              </div>
             ))}
-            {visibleAssets.length === 0 && visibleGifts.length === 0 && <li className="px-5 py-8 text-center text-sm text-slate-400">Findings will appear here as the agent works.</li>}
-          </ul>
-        </Card>
+            {visibleAssets.length === 0 && visibleGifts.length === 0 && <div className="rounded-xl bg-white/60 px-5 py-8 text-center text-sm text-slate-400">Findings will appear here as the agent works.</div>}
+          </div>
+        </section>
 
         {phase === "done" && assets.length > 0 && (
           <button
@@ -164,6 +224,20 @@ export function InvestigationStage() {
       </div>
     </div>
     {phase === "done" && <ExecutorQuestions />}
+    {phase === "done" && (
+      <div className="flex items-center gap-4 rounded-2xl bg-white/70 p-5">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-emerald-600 shadow-sm">
+          <PiggyBank className="h-5 w-5" />
+        </div>
+        <div>
+          <div className="text-sm font-semibold text-emerald-800">{tax.totalTax ? `Estimated inheritance tax so far: ${gbp(tax.totalTax)}` : "No inheritance tax due on what we've found so far"}</div>
+          <p className="text-sm text-slate-600">
+            Net estate {gbp(tax.estate.netEstate)} against available allowances of {gbp(tax.nrb.availableToEstate + tax.rnrb.available)}
+            {tax.totalTax ? "." : ` (headroom ${gbp(tax.headroom)}).`} This updates as you answer questions and replies come in.
+          </p>
+        </div>
+      </div>
+    )}
     </div>
   );
 }

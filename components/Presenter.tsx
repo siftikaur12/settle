@@ -63,7 +63,7 @@ export function Presenter({ active, onToggle }: { active: boolean; onToggle: () 
   const done = step >= steps.length;
 
   return (
-    <div className="no-print fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900/95 py-1.5 pl-4 pr-1.5 text-sm text-white shadow-2xl ring-1 ring-white/10">
+    <div className="no-print fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900/95 py-1.5 pl-4 pr-1.5 text-sm text-white shadow-2xl ring-1 ring-white/10">
       <MonitorPlay className="h-4 w-4 text-emerald-400" />
       <span className="hidden text-slate-400 sm:inline">
         {Math.min(step + 1, steps.length)}/{steps.length}
