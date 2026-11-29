@@ -1,5 +1,6 @@
 "use client";
 
+import { DraftNote } from "../Advice";
 import { CalendarClock, CircleCheck, Lock, Scale, Users } from "lucide-react";
 import { useSettle } from "../store";
 import { Card, CardHeader } from "../ui";
@@ -34,6 +35,7 @@ export function EstateAccounts() {
 
   return (
     <div className="space-y-6">
+      <DraftNote className="font-medium" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader icon={<Scale className="h-4 w-4" />} title="Draft estate accounts" subtitle={pending ? `${pending} value(s) still pending — figures will change` : "Based on confirmed values"} />

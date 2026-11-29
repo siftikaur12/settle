@@ -4,6 +4,7 @@ import { ArrowRight, Bot, Calculator, CircleCheck, CircleAlert, Gift, MessageSqu
 import { useSettle } from "../store";
 import { Card, CardHeader } from "../ui";
 import { EstateInputsPanel } from "./UploadStage";
+import { AdviceBanner, DRAFT_NOTE } from "../Advice";
 import { IHT, ihtDueDate } from "@/lib/taxEngine";
 import { durationText, gbp, ukDate, money } from "@/lib/format";
 import { VALUATION_LABEL } from "@/lib/questions";
@@ -42,6 +43,7 @@ export function TaxStage() {
 
   return (
     <div className="space-y-6">
+      <AdviceBanner />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           <Card className="overflow-hidden">
@@ -49,6 +51,7 @@ export function TaxStage() {
               <div>
                 <div className="text-xs font-medium uppercase tracking-wider text-slate-400">Total Inheritance Tax due</div>
                 <div key={tax.totalTax} className="text-4xl font-bold tabular-nums animate-[fadeUp_0.4s_ease-out]">{money(tax.totalTax)}</div>
+                <div className="mt-1 text-xs text-slate-400">{DRAFT_NOTE}</div>
                 <div className="mt-1 text-sm text-slate-300">
                   {tax.totalTax === 0 ? `Headroom remaining: ${gbp(tax.headroom)}` : `Due by ${ukDate(ihtDueDate(estate.dateOfDeath))} (end of the sixth month after death) · interest after that`}
                 </div>

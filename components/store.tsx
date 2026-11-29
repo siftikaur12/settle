@@ -506,6 +506,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     [addActivity],
   );
   const clearAnswer = useCallback((q: QuestionId) => setAnswers((a) => ({ ...a, [q]: undefined })), []);
+  const toggleAdviceFlag = useCallback((f: NonNullable<ExecutorAnswers["flags"]>[number]) => setAnswers((a) => ({ ...a, flags: a.flags?.includes(f) ? a.flags.filter((x) => x !== f) : [...(a.flags ?? []), f] })), []);
 
   const canInvestigate = isDemo ? docs.length > 0 : docs.length > 0 || assets.length > 0 || gifts.length > 0;
 
@@ -810,7 +811,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     inbox, view, setView, drawer, setDrawer, activity, toasts, flashAsset, engineRuns, compareChatbot, setCompareChatbot,
     demoLoaded, caseOpen, canInvestigate, loadDemo, loadDemoAndRun, addUploads, removeDoc, addAsset, removeAsset, addGift, removeGift,
     manualAssets, manualGifts, runInvestigation, skipAnimation, sendAllLetters, simulateReply, recordReply, reset, pushToast,
-    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs, ai, redraftLetter, taxInput, aiRun, ingestEmail, confirmReply, dismissReply, local, enableLocalAi: loadLocalModel,
+    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, toggleAdviceFlag, questions, openQs, ai, redraftLetter, taxInput, aiRun, ingestEmail, confirmReply, dismissReply, local, enableLocalAi: loadLocalModel,
   };
 }
 

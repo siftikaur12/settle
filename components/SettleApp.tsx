@@ -255,8 +255,10 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate, presenter, onToggl
         )}
       </main>
 
-      <footer className="no-print mx-auto max-w-7xl px-6 pb-10 text-center text-xs text-slate-400">
-        Demo only — not legal or tax advice. IHT figures computed by a deterministic rules engine using 2026/27 thresholds.
+      <footer className={`no-print mx-auto max-w-7xl px-6 text-center text-xs text-slate-400 ${view === "executor" ? "pb-28" : "pb-10"}`}>
+        <span className="font-medium text-slate-500">Settle is not a law firm and doesn&apos;t give legal or tax advice. It helps you organise the estate and prepare figures; you remain responsible for what you submit. For advice on your situation, speak to a regulated probate professional.</span>
+        <br />
+        IHT figures computed by a deterministic rules engine using 2026/27 thresholds.
         <br />
         Settle helps executors who apply for probate themselves and hands complex estates to a regulated firm; it does not carry out reserved legal activities. Documents are read in your browser; if AI is enabled, extracted text (not the files) is sent to the AI provider.
       </footer>

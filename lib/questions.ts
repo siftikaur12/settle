@@ -16,7 +16,10 @@ export const LATE_SPOUSE_LABEL: Record<LateSpouseAnswer, string> = {
   none: "No / don't know",
 };
 
+import type { AdviceFlag } from "./advice";
+
 export interface ExecutorAnswers {
+  flags?: AdviceFlag[];
   lateSpouse?: LateSpouseAnswer;
   funeral?: number;
   bills?: Bills;

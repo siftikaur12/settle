@@ -53,7 +53,7 @@ export function BalanceSheetStage() {
                     </div>
                   </td>
                   <td className="px-3 py-3">
-                    <Pill tone={a.status}>{a.status === "pending" ? "Pending" : a.status === "verified" ? "Verified" : "Confirmed"}</Pill>
+                    <Pill tone={a.status}>{a.status === "pending" ? "Pending" : a.status === "verified" ? `Confirmed by ${a.institution}` : "Confirmed"}</Pill>
                   </td>
                   <td className="px-3 py-3 text-xs text-slate-600">
                     {excluded.has(a.id) ? <Pill tone="excluded">Outside estate (pre-Apr 2027)</Pill> : a.category === "property" ? "In estate · RNRB eligible" : "In estate"}

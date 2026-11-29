@@ -4,6 +4,7 @@ import { GIFT_EXEMPTION_LABEL, type GiftExemption } from "@/lib/taxEngine";
 
 import { useRef, useState } from "react";
 import { FileText, Image as ImageIcon, Play, Sparkles, Upload, X, House, Users, Eye, Plus, Gift, Landmark, Trash2 } from "lucide-react";
+import { DigitalAccountsCard } from "../Advice";
 import { useSettle, type MaritalStatus } from "../store";
 import type { AssetCategory } from "@/lib/taxEngine";
 import { Card, CardHeader } from "../ui";
@@ -99,6 +100,8 @@ export function UploadStage() {
             }}
           />
         </div>
+
+        <DigitalAccountsCard />
 
         <Card>
           <CardHeader icon={<FileText className="h-4 w-4" />} title="Estate documents" subtitle={`${docs.length} file(s) — click to preview`} />

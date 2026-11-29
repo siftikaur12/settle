@@ -39,7 +39,7 @@ export function BeneficiaryView() {
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Confirmed estate value" value={gbp(tax.estate.grossEstate)} />
         <Stat label="Inheritance tax due" value={money(tax.totalTax)} tone="emerald" />
-        <Stat label="Institutions verified" value={`${verified} of ${letters.length}`} tone="amber" />
+        <Stat label="Institutions confirmed" value={`${verified} of ${letters.length}`} tone="amber" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">

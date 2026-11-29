@@ -9,7 +9,7 @@ import type { ParsedReply } from "@/lib/replyParser";
 import { letterText } from "@/lib/estate";
 import { gbp, money } from "@/lib/format";
 
-export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Verified" };
+export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Confirmed" };
 
 export function ActionCentre() {
   const { letterStatus, letters, sendAllLetters, simulateReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo, ai, redraftLetter, ingestEmail, confirmReply, dismissReply } = useSettle();
@@ -268,14 +268,14 @@ export function ActionCentre() {
                       ) : e.matched ? (
                         <>
                           <AgentStep done={e.stage === "processed"} active={false}>
-                            Balance sheet updated: {e.institution} {e.previous != null && e.previous !== e.delta ? <>{gbp(e.previous)} → </> : null}{gbp(e.delta)} (replaces the previous figure) · marked Verified
+                            Balance sheet updated: {e.institution} {e.previous != null && e.previous !== e.delta ? <>{gbp(e.previous)} → </> : null}{gbp(e.delta)} (replaces the previous figure) · marked Confirmed by {e.institution}
                           </AgentStep>
                           <AgentStep done={e.stage === "processed"} active={false}>
                             Tax engine re-run #{engineRuns.count}: IHT due {money(tax.totalTax)}{tax.totalTax ? "" : ` · headroom ${gbp(tax.headroom)}`}
                           </AgentStep>
                         </>
                       ) : e.stage === "processed" || !e.review ? (
-                        <AgentStep done={false} active={false}>Not applied: nothing marked Verified</AgentStep>
+                        <AgentStep done={false} active={false}>Not applied: nothing marked as confirmed</AgentStep>
                       ) : null}
                     </ol>
                   </li>

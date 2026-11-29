@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DIGITAL_PARTNER_NAME } from "@/lib/features";
 import { ArrowLeft, ArrowRight, Bot, Calculator, FileText, Scale, Send, Users, X, CircleCheck, FileSearch } from "lucide-react";
 
 const SLIDES = [
@@ -44,14 +45,14 @@ const SLIDES = [
     eyebrow: "Step 5 · Action centre",
     title: "Send the letters, track the replies",
     body: "Settle drafts a formal letter to every institution, with replies directed to the estate's inbox. When a reply confirms a value, the balance sheet and tax position update automatically.",
-    points: ["Copy or download each letter", "Institution tracker: Ready → Awaiting → Verified", "Smart next actions, like closing small accounts early"],
+    points: ["Copy or download each letter", "Institution tracker: Ready → Awaiting → Confirmed", "Smart next actions, like closing small accounts early"],
   },
   {
     icon: <Users className="h-7 w-7" />,
     eyebrow: "Keep the family informed",
     title: "A read-only beneficiary view",
     body: "Switch to Beneficiary view to see what the family sees: progress milestones, estate value, tax due and recent updates. Account numbers and letters stay hidden.",
-    points: ["Tabs unlock as each step completes", "Click 'How it works' in the header to reopen this guide", "Demo only — not legal or tax advice"],
+    points: ["Tabs unlock as each step completes", "Click 'How it works' in the header to reopen this guide", "Not legal or tax advice: draft figures for you to check", `Planned: digital account discovery via ${DIGITAL_PARTNER_NAME}`],
   },
 ];
 

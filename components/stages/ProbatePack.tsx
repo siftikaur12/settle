@@ -6,10 +6,13 @@ import { Card, CardHeader, Pill } from "../ui";
 import { gbp, ukDate, money } from "@/lib/format";
 import { ihtDueDate } from "@/lib/taxEngine";
 import { hasWill } from "@/lib/questions";
+import { useState } from "react";
+import { AdviceBanner, DraftNote, ProfessionalAdviceCard } from "../Advice";
 
 export function ProbatePack() {
   const { estate, assets, gifts, tax, liabilities, totalLiabilities, answers, inputs, openQs } = useSettle();
   const excepted = tax.excepted.isExcepted;
+  const [ack, setAck] = useState(false);
   const funeral = liabilities.filter((l) => l.id === "funeral" || /funeral/i.test(l.label)).reduce((s, l) => s + (l.amount ?? 0), 0);
   const debts = totalLiabilities - funeral;
   const recentGifts = tax.gifts.filter((g) => g.withinSevenYears);
@@ -51,12 +54,21 @@ export function ProbatePack() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-slate-900">Probate pack — Estate of {estate.name}</h2>
-          <p className="text-sm text-slate-500">Draft figures to transfer to HMRC and HMCTS forms. Not the official forms; check everything before submitting.</p>
+          <p className="text-sm text-slate-500">Draft figures to copy into the official HMRC and HMCTS forms. Check everything before submitting.</p>
+          <DraftNote className="mt-1 font-medium" />
         </div>
-        <button onClick={() => window.print()} className="no-print flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-          <Printer className="h-4 w-4" /> Print / save as PDF
-        </button>
+        <div className="no-print flex max-w-sm flex-col items-end gap-2">
+          <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 accent-[#4075AD]" />
+            I understand these are draft figures, I&apos;ll check them before submitting, and Settle isn&apos;t giving legal or tax advice.
+          </label>
+          <button onClick={() => window.print()} disabled={!ack} title={ack ? undefined : "Tick the box above first"} className="flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300">
+            <Printer className="h-4 w-4" /> Print / save as PDF
+          </button>
+        </div>
       </div>
+
+      <AdviceBanner />
 
       {(openQs.length > 0 || tax.estate.pendingAssets.length > 0) && (
         <div className="flex gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-900">
@@ -176,7 +188,7 @@ export function ProbatePack() {
               <tr key={a.id} className="border-b border-slate-100 last:border-0">
                 <td className="px-5 py-2 font-medium">{a.institution}</td>
                 <td className="px-3 py-2 text-slate-600">{a.label}</td>
-                <td className="px-3 py-2"><Pill tone={a.status}>{a.status === "verified" ? "Verified" : a.status === "pending" ? "Pending" : "Per statement — confirm with bank"}</Pill></td>
+                <td className="px-3 py-2"><Pill tone={a.status}>{a.status === "verified" ? `Confirmed by ${a.institution}` : a.status === "pending" ? "Pending" : "Per statement — confirm with bank"}</Pill></td>
                 <td className="px-5 py-2 text-right tabular-nums">{a.value === null ? "[Pending]" : gbp(a.value, 2)}</td>
               </tr>
             ))}
@@ -206,6 +218,8 @@ export function ProbatePack() {
           ))}
         </dl>
       </Card>
+
+      <ProfessionalAdviceCard />
     </div>
   );
 }
