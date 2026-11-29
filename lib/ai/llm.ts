@@ -24,7 +24,7 @@ function detect(key: string): Provider | null {
 export function aiConfig(): { provider: Provider; model: string; key: string } | null {
   const generic = process.env.AI_API_KEY?.trim();
   if (generic) {
-    const p = (process.env.AI_PROVIDER as Provider | undefined) ?? detect(generic);
+    const p = (process.env.AI_PROVIDER as Provider | undefined) ?? (process.env.AI_BASE_URL ? "openai" : detect(generic));
     if (p) return { provider: p, model: process.env.AI_MODEL || DEFAULT_MODEL[p], key: generic };
   }
   const forced = process.env.AI_PROVIDER as Provider | undefined;
@@ -70,7 +70,7 @@ export async function complete(system: string, messages: ChatMessage[], opts: { 
     return (d.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
   }
 
-  const r = await fetch("https://api.openai.com/v1/chat/completions", {
+  const r = await fetch(`${(process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${cfg.key}` },
     body: JSON.stringify({

@@ -44,7 +44,7 @@ Click **Enable AI** in the header (or in Ask Settle). Settle downloads a small o
 - The model is cached after the first load, so open the site on the stage laptop once beforehand.
 - Small models are much weaker than hosted ones. For the demo case, the curated log stays the main story, and the on-device AI adds a cited "AI cross-check" underneath. Everything it says passes the same guards.
 
-Optional: if a server key is set (`AI_API_KEY`, or `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`), the same tasks (`lib/ai/tasks.ts`) run on the server via `lib/ai/llm.ts` instead.
+Optional: if a server key is set (`AI_API_KEY`, or `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`), the same tasks (`lib/ai/tasks.ts`) run on the server via `lib/ai/llm.ts` instead. For any OpenAI-compatible API (e.g. a hackathon-provided endpoint), also set `AI_BASE_URL` (e.g. `https://host/v1`) and `AI_MODEL`.
 
 | Feature | Server route (optional) | Guard |
 |---|---|---|

@@ -193,7 +193,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const toastId = useRef(0);
 
   const demoLoaded = isDemo && docs.some((d) => d.origin === "demo");
-  const caseOpen = isDemo ? demoLoaded : true;
+  const caseOpen = isDemo ? docs.length > 0 : true;
 
   useEffect(() => {
     if (!isDemo) onWorkspaceChange?.({ assets: manualAssets, gifts: manualGifts, inputs, answers, overrides, letterStatus: letterOverrides });
@@ -271,10 +271,14 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
 
   const log: LogEntry[] = useMemo(() => {
     if (!caseOpen) return [];
-    let base = isDemo ? AGENT_LOG : customBaseLog(estate, assets, gifts);
-    if (isDemo && aiRun.status === "failed") base = [{ ...AGENT_LOG[0], detail: `Scripted walkthrough (${aiRun.note}). Enable on-device AI for a live cross-check.` }, ...AGENT_LOG.slice(1)];
-    if (isDemo && aiRun.status === "running") base = [...AGENT_LOG, { kind: "info", text: `On-device AI (${ai.model ?? "model"}) is re-reading all ${docs.filter((d) => d.origin === "demo").length} documents as a cross-check…`, detail: "It must cite a source line for every fact; anything it can't support is discarded" }];
-    if (isDemo && aiRun.status === "done" && aiRun.steps) {
+    let base: LogEntry[] = isDemo
+      ? demoLoaded
+        ? AGENT_LOG
+        : [{ kind: "info", text: `Investigating ${plural(docs.length, "uploaded document")}`, detail: "Each file is read in your browser; every finding cites the line it came from" }]
+      : customBaseLog(estate, assets, gifts);
+    if (demoLoaded && aiRun.status === "failed" && aiRun.note !== "on-device AI not enabled") base = [{ ...AGENT_LOG[0], detail: `Scripted walkthrough (${aiRun.note}). Enable on-device AI for a live cross-check.` }, ...AGENT_LOG.slice(1)];
+    if (demoLoaded && aiRun.status === "running") base = [...AGENT_LOG, { kind: "info", text: `On-device AI (${ai.model ?? "model"}) is re-reading all ${docs.filter((d) => d.origin === "demo").length} documents as a cross-check…`, detail: "It must cite a source line for every fact; anything it can't support is discarded" }];
+    if (demoLoaded && aiRun.status === "done" && aiRun.steps) {
       base = [
         ...AGENT_LOG,
         { kind: "info", text: `AI cross-check · ${aiRun.model}${aiRun.note ? ` · ${aiRun.note}` : ""}`, detail: `${aiRun.steps.length} cited observations kept; steps quoting amounts not on the cited line were discarded` },
@@ -323,7 +327,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       if (q === "otherGifts")
         qa.push(
           a === undefined
-            ? { kind: "ask", text: isDemo ? "Only one gift found (Barclays history) — asking executor about any other gifts in the last 7 years" : "Asking executor about any other gifts in the last 7 years", detail: "Gifts from other accounts, in cash or of property won't appear in these documents" }
+            ? { kind: "ask", text: demoLoaded ? "Only one gift found (Barclays history) — asking executor about any other gifts in the last 7 years" : "Asking executor about any other gifts in the last 7 years", detail: "Gifts from other accounts, in cash or of property won't appear in these documents" }
             : { kind: "info", text: answers.otherGifts === "none" ? "Executor confirmed no other gifts in the last 7 years" : "Executor added further gifts — included above" },
         );
       if (q === "will")
@@ -355,7 +359,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       text: `Investigation complete — ${plural(assets.length, "asset")}, ${plural(gifts.length, "gift")}, ${plural(liabilities.length, "liability", "liabilities")}${totalLiabilities ? ` (${gbp(totalLiabilities)})` : ""}. ${plural(pending, "value")} pending institution replies${openQs.length ? ` · ${plural(openQs.length, "question")} for you below` : ""}.`,
     };
     return [...base, ...uploads, ...qa, done];
-  }, [caseOpen, isDemo, estate, assets, gifts, docs, manualGifts, questions, answers, inputs.residenceValue, liabilities.length, totalLiabilities, openQs.length, aiRun, ai.model]);
+  }, [caseOpen, isDemo, demoLoaded, estate, assets, gifts, docs, manualGifts, questions, answers, inputs.residenceValue, liabilities.length, totalLiabilities, openQs.length, aiRun, ai.model]);
 
   const revealed = useMemo(() => {
     const s = new Set<string>();
@@ -523,7 +527,8 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     setLogIndex(0);
     setPhase("running");
     setTab("investigation");
-    if (isDemo) startAiInvestigation(docs.filter((d) => d.origin === "demo").length ? docs.filter((d) => d.origin === "demo") : DEMO_DOCUMENTS);
+    const demoDocs = docs.filter((d) => d.origin === "demo");
+    if (isDemo && demoDocs.length) startAiInvestigation(demoDocs);
   }, [isDemo, docs, startAiInvestigation]);
 
   const loadDemoAndRun = useCallback(() => {
@@ -534,6 +539,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     startAiInvestigation(DEMO_DOCUMENTS);
   }, [loadDemo, startAiInvestigation]);
 
+  const stillReading = docs.some((d) => d.readStatus === "reading");
   const prevLen = useRef(0);
   useEffect(() => {
     const prev = prevLen.current;
@@ -547,13 +553,14 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     }
     if (phase !== "running") return;
     if (logIndex >= log.length) {
+      if (stillReading) return;
       setPhase("done");
       addActivity("Agent investigation complete — assets, pensions, gifts and questions identified");
       return;
     }
     const t = setTimeout(() => setLogIndex((i) => i + 1), logIndex === 0 ? 500 : 900);
     return () => clearTimeout(t);
-  }, [phase, logIndex, log.length, addActivity]);
+  }, [phase, logIndex, log.length, addActivity, stillReading]);
 
   const skipAnimation = useCallback(() => setLogIndex(log.length), [log.length]);
 
