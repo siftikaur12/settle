@@ -286,3 +286,10 @@ export function calculateIHT(input: TaxInput): TaxResult {
     },
   };
 }
+
+/** IHT is due by the end of the sixth month after the month of death. */
+export function ihtDueDate(dateOfDeath: string): string {
+  const [y, m] = dateOfDeath.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + 7, 0));
+  return target.toISOString().slice(0, 10);
+}

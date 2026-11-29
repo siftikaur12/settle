@@ -1,3 +1,4 @@
+import type { Extraction } from "./extract";
 import type { AssetCategory } from "./taxEngine";
 
 export const ESTATE_EMAIL = "margaret.hale@estates.settle.co.uk";
@@ -43,6 +44,10 @@ export interface EstateDocument {
   description: string;
   content?: DemoDocContent;
   objectUrl?: string;
+  readStatus?: "reading" | "done" | "failed";
+  readMethod?: "pdf-text" | "ocr";
+  textLines?: string[];
+  extraction?: Extraction;
 }
 
 export const DEMO_DOCUMENTS: EstateDocument[] = [
@@ -207,9 +212,9 @@ export interface EstateAsset {
 export const DEMO_ASSETS: EstateAsset[] = [
   { id: "property", label: "Main residence", institution: "14 Larkfield Close", category: "property", value: 410_000, status: "confirmed", note: "Executor-entered valuation", source: "executor" },
   { id: "nsi", label: "Premium Bonds #44910283", institution: "NS&I", category: "savings", value: 22_000, status: "confirmed", note: "Holding statement", source: { docId: "nsi", snippetId: "balance" } },
-  { id: "barclays", label: "Current account ****3318", institution: "Barclays", category: "bank", value: 18_450, status: "confirmed", note: "Closing balance at date of death", source: { docId: "barclays", snippetId: "closing" } },
+  { id: "barclays", label: "Current account ****3318", institution: "Barclays", category: "bank", value: 18_450, status: "confirmed", note: "Date-of-death balance (to be confirmed by bank)", source: { docId: "barclays", snippetId: "closing" } },
   { id: "aviva", label: "Life policy AV-8849201", institution: "Aviva", category: "life_policy", value: null, status: "pending", note: "£42/mo DD matched to policy letter", source: { docId: "aviva", snippetId: "value" } },
-  { id: "sw", label: "Personal pension (undeclared)", institution: "Scottish Widows", category: "pension", value: null, status: "pending", note: "£180/mo DD, no matching paperwork", source: { docId: "barclays", snippetId: "dd-sw" } },
+  { id: "sw", label: "Unidentified product — pension or life policy", institution: "Scottish Widows", category: "other", value: null, status: "pending", note: "£180/mo DD, no paperwork — details of all policies requested", source: { docId: "barclays", snippetId: "dd-sw" } },
   { id: "midlands", label: "Workplace pension", institution: "Midlands Engineering", category: "pension", value: null, status: "pending", note: "Payslip deduction — trace via Pension Tracing Service", source: { docId: "midlands", snippetId: "pension" } },
 ];
 
@@ -231,7 +236,7 @@ export const DEMO_GIFT: EstateGift = {
   source: { docId: "barclays", snippetId: "gift" },
 };
 
-export type LogKind = "read" | "match" | "flag" | "gift" | "info" | "done";
+export type LogKind = "read" | "match" | "flag" | "gift" | "info" | "ask" | "done";
 
 export interface LogEntry {
   kind: LogKind;
@@ -247,14 +252,13 @@ export const AGENT_LOG: LogEntry[] = [
   { kind: "read", text: "Extracting recurring payments", detail: "2 direct debits found: £42.00/mo Aviva Life Ltd · £180.00/mo Scottish Widows Pension", sources: [{ docId: "barclays", snippetId: "dd-aviva-recurring" }, { docId: "barclays", snippetId: "dd-sw-recurring" }] },
   { kind: "read", text: "Parsing Aviva_Policy_Letter.jpg (OCR)", detail: "Policy #AV-8849201 · Over 50s Life Cover · value pending · not written in trust", sources: [{ docId: "aviva", snippetId: "policy" }] },
   { kind: "match", text: "Cross-match: £42/mo Barclays DD ↔ Aviva premium £42.00", detail: "Same payee, same amount, policy ref in DD narrative → Active Life Policy (value pending)", sources: [{ docId: "barclays", snippetId: "dd-aviva" }, { docId: "aviva", snippetId: "premium" }], reveals: "aviva" },
-  { kind: "flag", text: "No document matches £180/mo payment to Scottish Widows", detail: "Recurring since 2004 with no policy paperwork → Undeclared Personal Pension", sources: [{ docId: "barclays", snippetId: "dd-sw" }], reveals: "sw" },
+  { kind: "flag", text: "No document matches £180/mo payment to Scottish Widows", detail: "Scottish Widows sells both pensions and life cover, so this could be either → requesting details of all policies held (a life policy not in trust would be in the estate)", sources: [{ docId: "barclays", snippetId: "dd-sw" }], reveals: "sw" },
   { kind: "read", text: "Parsing Midlands_Engineering_Payslip.pdf", detail: "Employee pension contribution £107.00 deducted (2009)", sources: [{ docId: "midlands", snippetId: "pension" }] },
   { kind: "flag", text: "Workplace pension not recorded anywhere else", detail: "Flagged Workplace Pension → task added: Pension Tracing Service search", sources: [{ docId: "midlands", snippetId: "pension" }], reveals: "midlands" },
   { kind: "read", text: "Parsing NSI_Premium_Bonds.pdf", detail: "Holding #44910283 · balance £22,000.00", sources: [{ docId: "nsi", snippetId: "balance" }], reveals: "nsi" },
-  { kind: "gift", text: "Scanning archived transactions for lifetime gifts (7-year lookback)", detail: "12 Mar 2023: £5,000.00 to D Hale, ref \"House deposit help\" → Potentially Exempt Transfer (3.5 yrs before death)", sources: [{ docId: "barclays", snippetId: "gift" }], reveals: "gift-dhale" },
+  { kind: "gift", text: "Scanning archived transactions for lifetime gifts (7-year lookback)", detail: "12 Mar 2023: £5,000.00 to D Hale, ref \"House deposit help\" → Potentially Exempt Transfer, 3 years 6 months before death (3 full years for taper)", sources: [{ docId: "barclays", snippetId: "gift" }], reveals: "gift-dhale" },
   { kind: "info", text: "Adding executor-entered main residence £410,000 (passes to direct descendants)", reveals: "property" },
-  { kind: "info", text: "No liabilities, mortgages or loans found across 4 documents" },
-  { kind: "done", text: "Investigation complete — 6 assets, 1 gift, 0 liabilities. 3 values pending institution replies." },
+  { kind: "info", text: "No mortgage or loan repayments found in the Barclays statement" },
 ];
 
 export interface LetterSpec {
@@ -284,7 +288,7 @@ export function buildLetters(today: string): LetterSpec[] {
       body: [
         intro,
         enclose,
-        "Records show a closing balance of £18,450.00. As this is below your £50,000 threshold for release without a Grant of Probate, please close the account and release the funds to the executor on receipt of the enclosed identification and indemnity.",
+        "The statement closing balance is £18,450.00. As Mrs Hale's sole-account balances with Barclays appear to total less than £50,000, we understand a Grant of Probate is not required; please close the account and release the funds to the executor on receipt of the enclosed identification.",
         "Please confirm the date-of-death balance, any interest accrued, and cancel the direct debits to Aviva Life Ltd and Scottish Widows.",
       ],
     },
@@ -308,12 +312,12 @@ export function buildLetters(today: string): LetterSpec[] {
       department: "Bereavement Support",
       addressLines: ["Scottish Widows Ltd", "Edinburgh", "EH3 1HF"],
       reference: "Payer: Mrs M Hale — £180.00 monthly direct debit",
-      subject: "Notification of death — request for pension details",
+      subject: "Notification of death — request for details of all policies and plans",
       assetId: "sw",
       body: [
         intro,
         enclose,
-        "Mrs Hale paid £180.00 per month to Scottish Widows by direct debit. Please identify the associated pension plan(s) and confirm the fund value at the date of death, available death benefits, and any expression of wish or nomination on file.",
+        "Mrs Hale paid £180.00 per month to Scottish Widows by direct debit. We hold no paperwork for this, so please identify every policy or plan in her name — pension, life assurance or investment — and for each confirm the type of product, the value or sum payable at the date of death, whether it was written in trust, and any nomination or expression of wish on file.",
       ],
     },
     {
@@ -346,6 +350,26 @@ export function buildLetters(today: string): LetterSpec[] {
     },
   ].map((l) => ({ ...l, date: today }));
 }
+
+export const BARCLAYS_PROBATE_THRESHOLD = {
+  amount: 50_000,
+  rule: "Barclays asks for a grant of probate if the person had more than £50,000 across their sole accounts with Barclays (joint accounts don't need probate).",
+  source: "barclays.co.uk/bereavement",
+  checked: "November 2026",
+};
+
+export const SW_REPLY = {
+  from: "bereavement@scottishwidows.co.uk",
+  to: ESTATE_EMAIL,
+  subject: "RE: Mrs Margaret Hale (deceased) — policies held with Scottish Widows",
+  body: [
+    "Dear Mr Hale,",
+    "We are sorry to hear of Mrs Hale's death. We have searched our records and found one plan in her name.",
+    "Whole of Life Assurance policy SW-L2210487, monthly premium £180.00. This is a life assurance policy, not a pension. The sum assured payable on death is £40,000.00.",
+    "The policy was not written in trust, so the proceeds will be paid to the estate on receipt of the grant of probate.",
+    "Yours sincerely,\nScottish Widows Bereavement Team",
+  ],
+};
 
 export const AVIVA_REPLY = {
   from: "claims@aviva.co.uk",

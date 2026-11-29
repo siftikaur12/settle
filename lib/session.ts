@@ -1,10 +1,14 @@
 import type { EstateAsset, EstateGift } from "./demoData";
+import type { ExecutorAnswers } from "./questions";
 import type { EstateInputs, EstateProfile } from "./estate";
 
 export interface Workspace {
   assets: EstateAsset[];
   gifts: EstateGift[];
   inputs?: EstateInputs;
+  answers?: ExecutorAnswers;
+  overrides?: Record<string, Partial<EstateAsset>>;
+  letterStatus?: Record<string, "ready" | "awaiting" | "verified">;
 }
 
 export interface Account {

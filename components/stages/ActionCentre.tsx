@@ -4,14 +4,14 @@ import { useState } from "react";
 import { BadgeCheck, ChevronDown, Clock, Copy, Download, Inbox, LoaderCircle, Mail, Send, Zap, CircleCheck } from "lucide-react";
 import { useSettle, type LetterStatus } from "../store";
 import { Card, CardHeader, Pill } from "../ui";
-import type { LetterSpec } from "@/lib/demoData";
+import { BARCLAYS_PROBATE_THRESHOLD, type LetterSpec } from "@/lib/demoData";
 import { letterText } from "@/lib/estate";
 import { gbp } from "@/lib/format";
 
 export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Verified" };
 
 export function ActionCentre() {
-  const { letterStatus, letters, sendAllLetters, simulateAvivaReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo } = useSettle();
+  const { letterStatus, letters, sendAllLetters, simulateReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo } = useSettle();
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyValue, setReplyValue] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -34,13 +34,27 @@ export function ActionCentre() {
 
   return (
     <div className="space-y-6">
-      {barclays?.value != null && barclays.value < 50_000 && (
+      {estate.realInbox && (
+        <div className="flex items-start gap-3 rounded-2xl border border-sky-300 bg-sky-50 px-5 py-4 text-sm shadow-sm">
+          <Mail className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-sky-800">Live inbox connected</div>
+            <div className="text-slate-800">
+              Email <span className="font-mono font-semibold">{estate.email}</span> from any phone. Name the institution and the amount, and Settle will read it, update the balance sheet and re-run the tax engine within seconds.
+            </div>
+          </div>
+        </div>
+      )}
+      {barclays?.value != null && barclays.value <= BARCLAYS_PROBATE_THRESHOLD.amount && (
         <div className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-50 to-white px-5 py-4 shadow-sm">
           <Zap className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
           <div className="text-sm">
             <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Smart next action</div>
             <div className="font-medium text-slate-900">
-              Barclays balance ({gbp(barclays.value)}) is below Barclays&apos; £50,000 probate threshold — close account immediately without waiting for Grant of Probate.
+              Barclays balance ({gbp(barclays.value)}) is under Barclays&apos; {gbp(BARCLAYS_PROBATE_THRESHOLD.amount)} limit, so the account can be closed now without waiting for the Grant of Probate.
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              {BARCLAYS_PROBATE_THRESHOLD.rule} Source: {BARCLAYS_PROBATE_THRESHOLD.source} (checked {BARCLAYS_PROBATE_THRESHOLD.checked}). Banks change these limits, so confirm before relying on it.
             </div>
           </div>
         </div>
@@ -83,7 +97,7 @@ export function ActionCentre() {
                       {STATUS_LABEL[status]}
                     </Pill>
                   </div>
-                  {!isDemo && status !== "verified" && asset && (
+                  {!(isDemo && (l.id === "aviva" || l.id === "sw")) && status !== "verified" && asset && (
                     <div className="px-5 pb-3 pl-12">
                       {replyFor === l.id ? (
                         <form
@@ -118,15 +132,15 @@ export function ActionCentre() {
                       )}
                     </div>
                   )}
-                  {isDemo && l.id === "aviva" && status !== "verified" && (
+                  {isDemo && (l.id === "aviva" || l.id === "sw") && status !== "verified" && (
                     <div className="px-5 pb-3 pl-12">
                       <button
-                        onClick={simulateAvivaReply}
+                        onClick={() => simulateReply(l.id as "aviva" | "sw")}
                         disabled={avivaBusy}
-                        className="flex items-center gap-2 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                        className="flex items-center gap-2 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50 px-3 py-2 text-left text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
                       >
-                        {avivaBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Inbox className="h-4 w-4" />}
-                        Simulate Aviva Email Reply: Policy payout confirmed at £31,400
+                        {avivaBusy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Inbox className="h-4 w-4 shrink-0" />}
+                        {l.id === "aviva" ? "Simulate Aviva Email Reply: Policy payout confirmed at £31,400" : "Simulate Scottish Widows Reply: it's a £40,000 life policy, not in trust"}
                       </button>
                     </div>
                   )}
@@ -161,7 +175,7 @@ export function ActionCentre() {
                 {inbox.map((e) => (
                   <li key={e.id} className="px-5 py-4 animate-[fadeUp_0.4s_ease-out]">
                     <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span className="font-mono">{e.from}</span>
+                      <span className="flex items-center gap-1.5 font-mono">{e.real && <span className="rounded bg-sky-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-sky-800">REAL EMAIL</span>}{e.from}</span>
                       <span>{e.receivedAt}</span>
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900">{e.subject}</div>
@@ -173,10 +187,16 @@ export function ActionCentre() {
                     <ol className="mt-3 space-y-1.5 text-xs">
                       <AgentStep done={e.stage !== "arriving"} active={e.stage === "arriving"}>Email received at estate address</AgentStep>
                       <AgentStep done={e.stage === "processed"} active={e.stage === "parsing"}>{e.summary}</AgentStep>
-                      <AgentStep done={e.stage === "processed"} active={false}>Balance sheet updated (+{gbp(e.delta)}) · {e.institution} marked Verified</AgentStep>
-                      <AgentStep done={e.stage === "processed"} active={false}>
-                        Tax engine re-run #{engineRuns.count}: IHT due {gbp(tax.totalTax)} · headroom {gbp(tax.headroom)}
-                      </AgentStep>
+                      {e.matched ? (
+                        <>
+                          <AgentStep done={e.stage === "processed"} active={false}>Balance sheet updated (+{gbp(e.delta)}) · {e.institution} marked Verified</AgentStep>
+                          <AgentStep done={e.stage === "processed"} active={false}>
+                            Tax engine re-run #{engineRuns.count}: IHT due {gbp(tax.totalTax)}{tax.totalTax ? "" : ` · headroom ${gbp(tax.headroom)}`}
+                          </AgentStep>
+                        </>
+                      ) : (
+                        <AgentStep done={false} active={false}>Not applied: executor review needed</AgentStep>
+                      )}
                     </ol>
                   </li>
                 ))}

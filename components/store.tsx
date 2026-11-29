@@ -7,6 +7,7 @@ import {
   DEMO_ASSETS,
   DEMO_DOCUMENTS,
   DEMO_GIFT,
+  SW_REPLY,
   buildLetters,
   type AssetStatus,
   type EstateAsset,
@@ -14,21 +15,26 @@ import {
   type EstateGift,
   type LetterSpec,
   type LogEntry,
+  type SourceRef,
 } from "@/lib/demoData";
-import {
-  buildCustomLetters,
-  estateInfo,
-  inputsFromProfile,
-  type EstateInfo,
-  type EstateInputs,
-  type EstateProfile,
-  type MaritalStatus,
-} from "@/lib/estate";
+import { buildCustomLetters, estateInfo, inputsFromProfile, type EstateInfo, type EstateInputs, type EstateProfile, type MaritalStatus } from "@/lib/estate";
 import type { Workspace } from "@/lib/session";
-import { calculateIHT, IHT, wholeYearsBetween, type AssetCategory, type TaxResult } from "@/lib/taxEngine";
-import { gbp, ukDate } from "@/lib/format";
+import { calculateIHT, IHT, type AssetCategory, type TaxResult } from "@/lib/taxEngine";
+import { durationText, gbp, ukDate } from "@/lib/format";
+import { extractFromText } from "@/lib/extract";
+import { parseReply, type InboundEmail } from "@/lib/replyParser";
+import {
+  QUESTION_ORDER,
+  VALUATION_LABEL,
+  WILL_LABEL,
+  billsTotal,
+  passesToDescendantsFor,
+  type ExecutorAnswers,
+  type QuestionId,
+} from "@/lib/questions";
+import { readDocument } from "./readDocument";
 
-export type Tab = "documents" | "investigation" | "balance" | "tax" | "actions";
+export type Tab = "documents" | "investigation" | "balance" | "tax" | "actions" | "probate";
 export type Phase = "idle" | "running" | "done";
 export type LetterStatus = "ready" | "awaiting" | "verified";
 export type { EstateInputs, MaritalStatus };
@@ -44,6 +50,16 @@ export interface InboxEmail {
   institution: string;
   summary: string;
   delta: number;
+  matched: boolean;
+  real: boolean;
+}
+
+export interface LiabilityItem {
+  id: string;
+  label: string;
+  detail: string;
+  amount: number | null;
+  source: SourceRef | "executor";
 }
 
 export type DrawerTarget = { docId: string; snippetId?: string } | { executor: true; assetId?: string } | null;
@@ -76,56 +92,47 @@ interface Toast {
 const nowTime = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const todayLong = () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+const plural = (n: number, w: string, pl = `${w}s`) => `${n} ${n === 1 ? w : pl}`;
 
-function buildCustomLog(estate: EstateInfo, docs: EstateDocument[], assets: EstateAsset[], gifts: EstateGift[], liabilities: number): LogEntry[] {
+function customBaseLog(estate: EstateInfo, assets: EstateAsset[], gifts: EstateGift[]): LogEntry[] {
   const log: LogEntry[] = [{ kind: "info", text: `Estate workspace created for ${estate.name}. Inbound agent email assigned: ${estate.email}` }];
-  docs.forEach((d) =>
-    log.push({
-      kind: "read",
-      text: `Received ${d.fileName}`,
-      detail: assets.some((a) => a.source !== "executor" && a.source.docId === d.id)
-        ? "Linked by the executor as evidence for an asset below"
-        : "Stored and previewable. Automatic extraction for this institution is not yet available, so it's queued for executor review",
-      sources: [{ docId: d.id }],
-    }),
-  );
   const pensionsIncluded = estate.dateOfDeath >= IHT.PENSION_INCLUSION_DATE;
-  assets.forEach((a) => {
-    const src = a.source !== "executor" ? [a.source] : undefined;
-    if (a.category === "pension") {
-      log.push({
-        kind: "flag",
-        text: `Pension recorded: ${a.institution} — ${a.label}`,
-        detail: `${pensionsIncluded ? "Death on/after 6 April 2027 → unused pension funds count towards the estate" : "Death before 6 April 2027 → unused pension funds sit outside the estate"}${a.value === null ? " · value pending → letter drafted" : ""}`,
-        sources: src,
-        reveals: a.id,
-      });
-    } else {
-      log.push({
-        kind: a.category === "property" ? "info" : "read",
-        text: `${a.category === "property" ? "Adding executor-entered main residence" : "Recorded asset"}: ${a.institution} — ${a.label}`,
-        detail: a.value === null ? "Value pending → valuation letter drafted to the institution" : `Value ${gbp(a.value)}`,
-        sources: src,
-        reveals: a.id,
-      });
-    }
-  });
-  gifts.forEach((g) => {
-    const yrs = wholeYearsBetween(g.date, estate.dateOfDeath);
-    log.push({
-      kind: "gift",
-      text: `Lifetime gift: ${gbp(g.value)} to ${g.recipient} on ${ukDate(g.date)}`,
-      detail: yrs >= 7 ? `${yrs} years before death → outside the 7-year window, fully exempt` : `${yrs} full years before death → Potentially Exempt Transfer within the 7-year window`,
-      reveals: g.id,
+  assets
+    .filter((a) => !a.id.includes("-f"))
+    .forEach((a) => {
+      const src = a.source !== "executor" ? [a.source] : undefined;
+      if (a.category === "pension") {
+        log.push({
+          kind: "flag",
+          text: `Pension recorded: ${a.institution} — ${a.label}`,
+          detail: `${pensionsIncluded ? "Death on/after 6 April 2027 → unused pension funds count towards the estate" : "Death before 6 April 2027 → unused pension funds sit outside the estate"}${a.value === null ? " · value pending → letter drafted" : ""}`,
+          sources: src,
+          reveals: a.id,
+        });
+      } else {
+        log.push({
+          kind: a.category === "property" ? "info" : "read",
+          text: `${a.category === "property" ? "Adding executor-entered main residence" : "Recorded asset"}: ${a.institution} — ${a.label}`,
+          detail: a.value === null ? "Value pending → valuation letter drafted to the institution" : `Value ${gbp(a.value)}`,
+          sources: src,
+          reveals: a.id,
+        });
+      }
     });
-  });
-  log.push({ kind: "info", text: liabilities > 0 ? `Liabilities recorded: ${gbp(liabilities)}` : "No liabilities recorded" });
-  const pending = assets.filter((a) => a.value === null).length;
-  log.push({
-    kind: "done",
-    text: `Investigation complete — ${assets.length} asset${assets.length === 1 ? "" : "s"}, ${gifts.length} gift${gifts.length === 1 ? "" : "s"}. ${pending} value${pending === 1 ? "" : "s"} pending institution replies.`,
-  });
+  gifts.forEach((g) => log.push(giftEntry(g, estate.dateOfDeath)));
   return log;
+}
+
+function giftEntry(g: EstateGift, dod: string): LogEntry {
+  const d = durationText(g.date, dod);
+  const full = Number(d.split(" ")[0]);
+  return {
+    kind: "gift",
+    text: `Lifetime gift: ${gbp(g.value)} to ${g.recipient} on ${ukDate(g.date)}`,
+    detail: full >= 7 ? `${d} before death → outside the 7-year window, fully exempt` : `Potentially Exempt Transfer, ${d} before death (${plural(full, "full year")} for taper)`,
+    sources: g.source !== "executor" ? [g.source] : undefined,
+    reveals: g.id,
+  };
 }
 
 interface StoreProps {
@@ -135,25 +142,31 @@ interface StoreProps {
 }
 
 function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
-  const estate = useMemo(() => estateInfo(profile), [profile]);
-  const isDemo = estate.isDemo;
+  const baseEstate = useMemo(() => estateInfo(profile), [profile]);
+  const isDemo = baseEstate.isDemo;
   const profileInputs = useMemo(() => inputsFromProfile(profile), [profile]);
+
+  const [inboundAddress, setInboundAddress] = useState<string | null>(null);
+  const slug = baseEstate.email.split("@")[0];
+  const estate = useMemo(
+    () => ({ ...baseEstate, email: inboundAddress ? inboundAddress.replace("@", `+${slug}@`) : baseEstate.email, realInbox: !!inboundAddress }),
+    [baseEstate, inboundAddress, slug],
+  );
 
   const [docs, setDocs] = useState<EstateDocument[]>([]);
   const [inputs, setInputs] = useState<EstateInputs>(workspace?.inputs ?? profileInputs);
   const [phase, setPhase] = useState<Phase>("idle");
   const [logIndex, setLogIndex] = useState(0);
   const [tab, setTab] = useState<Tab>("documents");
-  const [baseAssets, setBaseAssets] = useState<EstateAsset[]>(DEMO_ASSETS);
   const [manualAssets, setManualAssets] = useState<EstateAsset[]>(workspace?.assets ?? []);
   const [manualGifts, setManualGifts] = useState<EstateGift[]>(workspace?.gifts ?? []);
-  const [letterOverrides, setLetterOverrides] = useState<Record<string, LetterStatus>>({});
+  const [overrides, setOverrides] = useState<Record<string, Partial<EstateAsset>>>(workspace?.overrides ?? {});
+  const [letterOverrides, setLetterOverrides] = useState<Record<string, LetterStatus>>(workspace?.letterStatus ?? {});
+  const [answers, setAnswers] = useState<ExecutorAnswers>(workspace?.answers ?? {});
   const [inbox, setInbox] = useState<InboxEmail[]>([]);
   const [view, setView] = useState<"executor" | "beneficiary">("executor");
   const [drawer, setDrawer] = useState<DrawerTarget>(null);
-  const [activity, setActivity] = useState<Activity[]>(() =>
-    isDemo ? [] : [{ time: nowTime(), text: `Estate workspace opened for ${estate.name}` }],
-  );
+  const [activity, setActivity] = useState<Activity[]>(() => (isDemo ? [] : [{ time: nowTime(), text: `Estate workspace opened for ${baseEstate.name}` }]));
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [flashAsset, setFlashAsset] = useState<string | null>(null);
   const [engineRuns, setEngineRuns] = useState<{ count: number; at: string }>({ count: 0, at: "" });
@@ -161,34 +174,150 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const toastId = useRef(0);
 
   const demoLoaded = isDemo && docs.some((d) => d.origin === "demo");
+  const caseOpen = isDemo ? demoLoaded : true;
 
   useEffect(() => {
-    if (!isDemo) onWorkspaceChange?.({ assets: manualAssets, gifts: manualGifts, inputs });
-  }, [isDemo, manualAssets, manualGifts, inputs, onWorkspaceChange]);
+    if (!isDemo) onWorkspaceChange?.({ assets: manualAssets, gifts: manualGifts, inputs, answers, overrides, letterStatus: letterOverrides });
+  }, [isDemo, manualAssets, manualGifts, inputs, answers, overrides, letterOverrides, onWorkspaceChange]);
+
+  useEffect(() => {
+    fetch("/api/inbound/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => c?.address && setInboundAddress(c.address))
+      .catch(() => {});
+  }, []);
+
+  const extracted = useMemo(() => {
+    const assets: EstateAsset[] = [];
+    const liabilities: LiabilityItem[] = [];
+    docs.forEach((d) =>
+      d.extraction?.findings.forEach((f, i) => {
+        const source = { docId: d.id, snippetId: `line-${f.line}` };
+        const id = `${d.id}-f${i}`;
+        if (f.kind === "liability") {
+          liabilities.push({ id, label: `${f.institution} — ${f.label}`, detail: f.detail, amount: f.value, source });
+        } else {
+          assets.push({
+            id,
+            institution: f.institution,
+            label: f.label,
+            category: f.category ?? "other",
+            value: f.value,
+            status: f.value === null ? "pending" : "confirmed",
+            note: `${f.kind === "lead" ? "Lead" : "Extracted"} from ${d.fileName}`,
+            source,
+          });
+        }
+      }),
+    );
+    return { assets, liabilities };
+  }, [docs]);
 
   const assets = useMemo<EstateAsset[]>(() => {
-    if (isDemo) return demoLoaded ? baseAssets.map((a) => (a.id === "property" ? { ...a, value: inputs.residenceValue } : a)) : [];
-    const property: EstateAsset[] =
-      inputs.residenceValue > 0
-        ? [{ id: "property", label: "Main residence", institution: estate.address || "Main residence", category: "property", value: inputs.residenceValue, status: "confirmed", note: "Executor-entered valuation", source: "executor" }]
-        : [];
-    return [...property, ...manualAssets];
-  }, [isDemo, demoLoaded, baseAssets, inputs.residenceValue, estate.address, manualAssets]);
+    let base: EstateAsset[];
+    if (isDemo) base = demoLoaded ? DEMO_ASSETS.map((a) => (a.id === "property" ? { ...a, value: inputs.residenceValue } : a)) : [];
+    else
+      base = [
+        ...(inputs.residenceValue > 0
+          ? [{ id: "property", label: "Main residence", institution: estate.address || "Main residence", category: "property", value: inputs.residenceValue, status: "confirmed", note: "Executor-entered valuation", source: "executor" } as EstateAsset]
+          : []),
+        ...manualAssets,
+      ];
+    return [...base, ...extracted.assets].map((a) => (overrides[a.id] ? { ...a, ...overrides[a.id] } : a));
+  }, [isDemo, demoLoaded, inputs.residenceValue, estate.address, manualAssets, extracted.assets, overrides]);
 
-  const gifts = useMemo(() => (isDemo ? (demoLoaded ? [DEMO_GIFT] : []) : manualGifts), [isDemo, demoLoaded, manualGifts]);
+  const gifts = useMemo(() => (isDemo ? (demoLoaded ? [DEMO_GIFT, ...manualGifts] : []) : manualGifts), [isDemo, demoLoaded, manualGifts]);
+
+  const liabilities = useMemo<LiabilityItem[]>(() => {
+    const out: LiabilityItem[] = [];
+    if (answers.funeral) out.push({ id: "funeral", label: "Funeral costs", detail: "Executor answer · deductible for IHT", amount: answers.funeral, source: "executor" });
+    const b = answers.bills;
+    if (b) {
+      if (b.councilTax) out.push({ id: "council", label: "Council tax to date of death", detail: "Executor answer", amount: b.councilTax, source: "executor" });
+      if (b.utilities) out.push({ id: "utilities", label: "Final utility bills", detail: "Executor answer", amount: b.utilities, source: "executor" });
+      if (b.careFees) out.push({ id: "care", label: "Care fees owed", detail: "Executor answer", amount: b.careFees, source: "executor" });
+      if (b.other) out.push({ id: "other-bills", label: "Other debts owed at death", detail: "Executor answer", amount: b.other, source: "executor" });
+    }
+    if (inputs.liabilities > 0) out.push({ id: "manual-debts", label: "Other debts (executor-entered)", detail: "Entered on the Documents tab", amount: inputs.liabilities, source: "executor" });
+    return [...out, ...extracted.liabilities];
+  }, [answers, inputs.liabilities, extracted.liabilities]);
+  const totalLiabilities = liabilities.reduce((s, l) => s + (l.amount ?? 0), 0);
+
+  const questions = useMemo(() => QUESTION_ORDER.filter((q) => q !== "valuation" || inputs.residenceValue > 0), [inputs.residenceValue]);
+  const openQs = questions.filter((q) => answers[q] === undefined);
 
   const log: LogEntry[] = useMemo(() => {
-    if (!isDemo) return buildCustomLog(estate, docs, assets, gifts, inputs.liabilities);
+    if (!caseOpen) return [];
+    const base = isDemo ? AGENT_LOG : customBaseLog(estate, assets, gifts);
     const uploads: LogEntry[] = docs
       .filter((d) => d.origin === "upload")
-      .map((d) => ({
-        kind: "read",
-        text: `Received upload ${d.fileName}`,
-        detail: "No recognised institution template — added to executor manual review queue",
-        sources: [{ docId: d.id }],
-      }));
-    return [...(demoLoaded ? AGENT_LOG.slice(0, 1) : []), ...uploads, ...(demoLoaded ? AGENT_LOG.slice(1) : [])];
-  }, [isDemo, estate, docs, assets, gifts, inputs.liabilities, demoLoaded]);
+      .flatMap((d): LogEntry[] => {
+        if (d.readStatus === "reading") return [{ kind: "read", text: `Reading ${d.fileName}…`, detail: d.kind === "image" ? "Running OCR in your browser" : "Extracting the PDF text layer", sources: [{ docId: d.id }] }];
+        if (d.readStatus === "failed" || !d.extraction) return [{ kind: "flag", text: `Couldn't read ${d.fileName}`, detail: "Queued for executor review — add its figures manually on the Documents tab", sources: [{ docId: d.id }] }];
+        const x = d.extraction;
+        const out: LogEntry[] = [
+          {
+            kind: "read",
+            text: `Parsing ${d.fileName} (${d.readMethod === "ocr" ? "OCR" : "PDF text layer"})`,
+            detail: `${x.lineCount} lines · ${x.docType}${x.institution ? ` · issuer: ${x.institution}` : ""}${x.references.length ? ` · ${x.references.join(" · ")}` : ""}${x.nameMatch ? ` · name match ✓` : ""}`,
+            sources: [{ docId: d.id }],
+          },
+        ];
+        if (x.nameMatch === false) out.push({ kind: "flag", text: `No mention of “${estate.name.split(" ").pop()}” in ${d.fileName}`, detail: "Check this document belongs to the deceased before relying on it", sources: [{ docId: d.id }] });
+        x.findings.forEach((f, i) => {
+          const source = { docId: d.id, snippetId: `line-${f.line}` };
+          const val = f.value === null ? "value pending" : gbp(f.value, 2);
+          if (f.kind === "liability") out.push({ kind: "info", text: `Liability found: ${f.institution} — ${f.label} (${val})`, detail: f.detail, sources: [source] });
+          else
+            out.push({
+              kind: f.kind === "lead" ? "flag" : "match",
+              text: `${f.kind === "lead" ? "Lead" : "Asset found"}: ${f.institution} — ${f.label} (${val})`,
+              detail: f.detail,
+              sources: [source],
+              reveals: `${d.id}-f${i}`,
+            });
+        });
+        if (!x.findings.length) out.push({ kind: "info", text: `No assets or bills recognised in ${d.fileName}`, detail: "Stored for executor review", sources: [{ docId: d.id }] });
+        return out;
+      });
+    const qa: LogEntry[] = [];
+    if (isDemo) manualGifts.forEach((g) => qa.push(giftEntry(g, estate.dateOfDeath)));
+    for (const q of questions) {
+      const a = answers[q];
+      if (q === "funeral")
+        qa.push(a === undefined ? { kind: "ask", text: "No funeral invoice found — asking executor what the funeral cost", detail: "Reasonable funeral costs are deductible for IHT, and many executors forget to claim them" } : { kind: "info", text: `Executor: funeral cost ${gbp(answers.funeral ?? 0)} → deducted as a liability` });
+      if (q === "bills")
+        qa.push(a === undefined ? { kind: "ask", text: "Asking executor about final bills: council tax, utilities, care fees, other debts", detail: "Debts owed at the date of death reduce the estate" } : { kind: "info", text: `Executor: final bills and debts ${gbp(billsTotal(answers.bills), 2)} → deducted` });
+      if (q === "otherGifts")
+        qa.push(
+          a === undefined
+            ? { kind: "ask", text: isDemo ? "Only one gift found (Barclays history) — asking executor about any other gifts in the last 7 years" : "Asking executor about any other gifts in the last 7 years", detail: "Gifts from other accounts, in cash or of property won't appear in these documents" }
+            : { kind: "info", text: answers.otherGifts === "none" ? "Executor confirmed no other gifts in the last 7 years" : "Executor added further gifts — included above" },
+        );
+      if (q === "will")
+        qa.push(
+          a === undefined
+            ? { kind: "ask", text: "Asking executor whether there's a will, and who inherits the home", detail: "The £175,000 residence nil-rate band only applies if the home passes to children or grandchildren" }
+            : { kind: "info", text: `Executor: ${WILL_LABEL[answers.will!]}`, detail: passesToDescendantsFor(answers.will!) ? "→ residence nil-rate band available" : "→ residence nil-rate band not available" },
+        );
+      if (q === "valuation")
+        qa.push(
+          a === undefined
+            ? { kind: "ask", text: `Asking executor where the ${gbp(inputs.residenceValue)} house valuation came from`, detail: "HMRC expects the open-market value at the date of death and can challenge estimates" }
+            : {
+                kind: answers.valuation === "estimate" ? "flag" : "info",
+                text: `Executor: valuation basis — ${VALUATION_LABEL[answers.valuation!]}`,
+                detail: answers.valuation === "estimate" ? "HMRC may challenge an estimate → get a RICS valuation or 2–3 agent appraisals before filing" : answers.valuation === "agent" ? "Acceptable if it reflects open-market value at the date of death; keep the appraisals" : "Strongest evidence of open-market value",
+              },
+        );
+    }
+    const pending = assets.filter((a) => a.value === null && !(a.category === "pension" && estate.dateOfDeath < IHT.PENSION_INCLUSION_DATE)).length;
+    const done: LogEntry = {
+      kind: "done",
+      text: `Investigation complete — ${plural(assets.length, "asset")}, ${plural(gifts.length, "gift")}, ${plural(liabilities.length, "liability", "liabilities")}${totalLiabilities ? ` (${gbp(totalLiabilities)})` : ""}. ${plural(pending, "value")} pending institution replies${openQs.length ? ` · ${plural(openQs.length, "question")} for you below` : ""}.`,
+    };
+    return [...base, ...uploads, ...qa, done];
+  }, [caseOpen, isDemo, estate, assets, gifts, docs, manualGifts, questions, answers, inputs.residenceValue, liabilities.length, totalLiabilities, openQs.length]);
 
   const revealed = useMemo(() => {
     const s = new Set<string>();
@@ -201,26 +330,23 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       calculateIHT({
         dateOfDeath: estate.dateOfDeath,
         assets: assets.map(({ id, label, category, value }) => ({ id, label, category, value })),
-        liabilities: inputs.liabilities,
+        liabilities: totalLiabilities,
         residence: { value: inputs.residenceValue, passesToDirectDescendants: inputs.passesToDescendants },
         transferredNrb: inputs.maritalStatus === "widowed" ? inputs.transferredNrb : 0,
         gifts: gifts.map(({ id, recipient, date, value }) => ({ id, recipient, date, value })),
       }),
-    [assets, gifts, inputs, estate.dateOfDeath],
+    [assets, gifts, inputs, totalLiabilities, estate.dateOfDeath],
   );
 
   useEffect(() => {
     setEngineRuns((r) => ({ count: r.count + 1, at: nowTime() }));
   }, [tax]);
 
-  const letters: LetterSpec[] = useMemo(
-    () => (isDemo ? (demoLoaded ? buildLetters(todayLong()) : []) : buildCustomLetters(estate, assets, todayLong())),
-    [isDemo, demoLoaded, estate, assets],
-  );
-  const letterStatus = useMemo<Record<string, LetterStatus>>(
-    () => Object.fromEntries(letters.map((l) => [l.id, letterOverrides[l.id] ?? "ready"])),
-    [letters, letterOverrides],
-  );
+  const letters: LetterSpec[] = useMemo(() => {
+    const extraAssets = isDemo ? assets.filter((a) => !DEMO_ASSETS.some((d) => d.id === a.id)) : assets;
+    return [...(demoLoaded ? buildLetters(todayLong()) : []), ...(caseOpen ? buildCustomLetters(estate, extraAssets, todayLong()) : [])];
+  }, [isDemo, demoLoaded, caseOpen, estate, assets]);
+  const letterStatus = useMemo<Record<string, LetterStatus>>(() => Object.fromEntries(letters.map((l) => [l.id, letterOverrides[l.id] ?? "ready"])), [letters, letterOverrides]);
 
   const pushToast = useCallback((text: string) => {
     const id = ++toastId.current;
@@ -228,34 +354,50 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
   }, []);
 
-  const addActivity = useCallback((text: string) => {
-    setActivity((a) => [{ time: nowTime(), text }, ...a]);
-  }, []);
+  const addActivity = useCallback((text: string) => setActivity((a) => [{ time: nowTime(), text }, ...a]), []);
 
   const loadDemo = useCallback(() => {
     setDocs((d) => [...DEMO_DOCUMENTS, ...d.filter((x) => x.origin === "upload")]);
-    setBaseAssets(DEMO_ASSETS);
+    setOverrides({});
     setInputs(profileInputs);
     addActivity("Margaret Hale case opened — 4 documents uploaded");
   }, [addActivity, profileInputs]);
 
-  const addUploads = useCallback((files: File[]) => {
-    const accepted = files.filter((f) => f.type === "application/pdf" || f.type.startsWith("image/"));
-    setDocs((d) => [
-      ...d,
-      ...accepted.map((f) => ({
-        id: uid("upload"),
-        fileName: f.name,
-        kind: (f.type === "application/pdf" ? "pdf" : "image") as "pdf" | "image",
-        size: f.size > 1_000_000 ? `${(f.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} KB`,
-        origin: "upload" as const,
-        description: "Uploaded by executor",
-        objectUrl: URL.createObjectURL(f),
-      })),
-    ]);
-    if (accepted.length) addActivity(`${accepted.length} document${accepted.length === 1 ? "" : "s"} uploaded`);
-    return accepted.length;
-  }, [addActivity]);
+  const addUploads = useCallback(
+    (files: File[]) => {
+      const accepted = files.filter((f) => f.type === "application/pdf" || f.type.startsWith("image/"));
+      const created = accepted.map((f) => ({
+        file: f,
+        doc: {
+          id: uid("upload"),
+          fileName: f.name,
+          kind: (f.type === "application/pdf" ? "pdf" : "image") as "pdf" | "image",
+          size: f.size > 1_000_000 ? `${(f.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} KB`,
+          origin: "upload" as const,
+          description: "Uploaded by executor",
+          objectUrl: URL.createObjectURL(f),
+          readStatus: "reading" as const,
+        },
+      }));
+      setDocs((d) => [...d, ...created.map((c) => c.doc)]);
+      created.forEach(({ file, doc }) => {
+        readDocument(file)
+          .then(({ lines, method }) => {
+            const extraction = extractFromText(lines, { deceasedName: baseEstate.name });
+            setDocs((ds) => ds.map((x) => (x.id === doc.id ? { ...x, readStatus: "done", readMethod: method, textLines: lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean), extraction } : x)));
+            const n = extraction.findings.length;
+            addActivity(`${doc.fileName} read — ${n ? plural(n, "finding") : "nothing recognised"}`);
+          })
+          .catch((e) => {
+            console.warn(e);
+            setDocs((ds) => ds.map((x) => (x.id === doc.id ? { ...x, readStatus: "failed" } : x)));
+          });
+      });
+      if (accepted.length) addActivity(`${plural(accepted.length, "document")} uploaded`);
+      return accepted.length;
+    },
+    [addActivity, baseEstate.name],
+  );
 
   const removeDoc = useCallback((id: string) => {
     setDocs((d) => d.filter((x) => x.id !== id));
@@ -268,16 +410,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       const doc = n.docId ? docs.find((d) => d.id === n.docId) : undefined;
       setManualAssets((as) => [
         ...as,
-        {
-          id: uid("asset"),
-          institution: n.institution,
-          label: n.label,
-          category: n.category,
-          value: n.value,
-          status,
-          note: doc ? `Evidence: ${doc.fileName}` : "Executor-entered",
-          source: doc ? { docId: doc.id } : "executor",
-        },
+        { id: uid("asset"), institution: n.institution, label: n.label, category: n.category, value: n.value, status, note: doc ? `Evidence: ${doc.fileName}` : "Executor-entered", source: doc ? { docId: doc.id } : "executor" },
       ]);
       addActivity(`Asset added: ${n.institution} — ${n.label}`);
     },
@@ -294,6 +427,16 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   );
   const removeGift = useCallback((id: string) => setManualGifts((gs) => gs.filter((g) => g.id !== id)), []);
 
+  const setAnswer = useCallback(
+    <K extends QuestionId>(q: K, value: ExecutorAnswers[K]) => {
+      setAnswers((a) => ({ ...a, [q]: value }));
+      if (q === "will" && value) setInputs((i) => ({ ...i, passesToDescendants: passesToDescendantsFor(value as NonNullable<ExecutorAnswers["will"]>) }));
+      addActivity("Executor answered an agent question");
+    },
+    [addActivity],
+  );
+  const clearAnswer = useCallback((q: QuestionId) => setAnswers((a) => ({ ...a, [q]: undefined })), []);
+
   const canInvestigate = isDemo ? docs.length > 0 : docs.length > 0 || assets.length > 0 || gifts.length > 0;
 
   const runInvestigation = useCallback(() => {
@@ -307,15 +450,24 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     runInvestigation();
   }, [loadDemo, runInvestigation]);
 
+  const prevLen = useRef(0);
   useEffect(() => {
-    if (phase === "done" && logIndex !== log.length) setLogIndex(log.length);
+    const prev = prevLen.current;
+    prevLen.current = log.length;
+    if (phase === "done") {
+      if (log.length > prev && prev > 0) {
+        setLogIndex(prev - 1);
+        setPhase("running");
+      } else if (logIndex !== log.length) setLogIndex(log.length);
+      return;
+    }
     if (phase !== "running") return;
     if (logIndex >= log.length) {
       setPhase("done");
-      addActivity("Agent investigation complete — assets, pensions and gifts identified");
+      addActivity("Agent investigation complete — assets, pensions, gifts and questions identified");
       return;
     }
-    const t = setTimeout(() => setLogIndex((i) => i + 1), logIndex === 0 ? 500 : 1100);
+    const t = setTimeout(() => setLogIndex((i) => i + 1), logIndex === 0 ? 500 : 900);
     return () => clearTimeout(t);
   }, [phase, logIndex, log.length, addActivity]);
 
@@ -324,8 +476,8 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const sendAllLetters = useCallback(() => {
     const ready = letters.filter((l) => letterStatus[l.id] === "ready");
     setLetterOverrides((s) => ({ ...s, ...Object.fromEntries(ready.map((l) => [l.id, "awaiting" as LetterStatus])) }));
-    addActivity(`${ready.length} notification letter${ready.length === 1 ? "" : "s"} sent by the Settle agent`);
-    pushToast(`${ready.length} letter${ready.length === 1 ? "" : "s"} sent — replies will arrive at the estate inbox`);
+    addActivity(`${plural(ready.length, "notification letter")} sent by the Settle agent`);
+    pushToast(`${plural(ready.length, "letter")} sent — replies will arrive at the estate inbox`);
   }, [letters, letterStatus, addActivity, pushToast]);
 
   const flash = useCallback((id: string) => {
@@ -333,44 +485,64 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     setTimeout(() => setFlashAsset(null), 4000);
   }, []);
 
-  const simulating = useRef(false);
-  const simulateAvivaReply = useCallback(() => {
-    if (simulating.current || letterStatus.aviva === "verified") return;
-    simulating.current = true;
-    setLetterOverrides((s) => ({ ...s, aviva: "awaiting" }));
-    const id = uid("mail");
-    setInbox((m) => [
-      {
-        id,
-        from: AVIVA_REPLY.from,
-        to: AVIVA_REPLY.to,
-        subject: AVIVA_REPLY.subject,
-        body: AVIVA_REPLY.body,
-        receivedAt: nowTime(),
-        stage: "arriving",
-        institution: "Aviva",
-        summary: `Extracted: Aviva policy AV-8849201 · payout ${gbp(AVIVA_REPLY.amount, 2)} · payable to estate`,
-        delta: AVIVA_REPLY.amount,
-      },
-      ...m,
-    ]);
-    setTimeout(() => setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "parsing" } : e))), 900);
-    setTimeout(() => {
-      setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "processed" } : e)));
-      setBaseAssets((a) =>
-        a.map((x) => (x.id === "aviva" ? { ...x, value: AVIVA_REPLY.amount, status: "verified", note: "Payout confirmed by Aviva email reply" } : x)),
+  const applyValue = useCallback(
+    (assetId: string, value: number, patch: Partial<EstateAsset>, institution: string) => {
+      setOverrides((o) => ({ ...o, [assetId]: { ...o[assetId], ...patch, value, status: "verified" } }));
+      setLetterOverrides((s) => ({ ...s, [assetId]: "verified" }));
+      flash(assetId);
+      addActivity(`${institution} confirmed ${gbp(value)}`);
+      pushToast(`Balance sheet updated (${gbp(value)}) · Tax engine re-run`);
+    },
+    [flash, addActivity, pushToast],
+  );
+
+  const ingestEmail = useCallback(
+    (email: InboundEmail, real: boolean) => {
+      const candidates = letters.map((l) => ({ id: l.assetId ?? l.id, institution: l.institution }));
+      const p = parseReply(email, candidates);
+      const asset = p.candidateId ? assets.find((a) => a.id === p.candidateId) : undefined;
+      const matched = !!asset && p.amount !== null;
+      const inEstate = p.inTrust !== true;
+      const typeLabel = p.productType === "life_policy" ? "life policy" : p.productType === "pension" ? "pension" : null;
+      const summary = matched
+        ? `Extracted: ${p.institution}${typeLabel ? ` · ${typeLabel}` : ""}${p.reference ? ` ${p.reference}` : ""} · ${gbp(p.amount!, 2)}${p.inTrust === false ? " · not in trust → payable to estate" : p.inTrust ? " · written in trust → outside the estate" : ""}`
+        : p.institution
+          ? `Matched ${p.institution}, but no amount found → flagged for executor review`
+          : "Couldn't match this email to an institution → flagged for executor review";
+      const id = email.id;
+      setInbox((m) =>
+        m.some((x) => x.id === id)
+          ? m
+          : [{ id, from: email.from, to: email.to, subject: email.subject, body: email.text.split(/\n{2,}/), receivedAt: email.receivedAt, stage: "arriving", institution: p.institution ?? "Unknown", summary, delta: matched && inEstate ? p.amount! : 0, matched, real }, ...m],
       );
-      setLetterOverrides((s) => ({ ...s, aviva: "verified" }));
-      flash("aviva");
-      addActivity(`Aviva confirmed life policy payout of ${gbp(AVIVA_REPLY.amount)}`);
-      pushToast(`Balance sheet +${gbp(AVIVA_REPLY.amount)} · Tax engine re-run`);
-      simulating.current = false;
-    }, 2600);
-  }, [letterStatus.aviva, addActivity, pushToast, flash]);
+      setTimeout(() => setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "parsing" } : e))), 900);
+      setTimeout(() => {
+        setInbox((m) => m.map((e) => (e.id === id ? { ...e, stage: "processed" } : e)));
+        if (!matched || !asset) return;
+        const patch: Partial<EstateAsset> = { note: `Confirmed by ${real ? "email" : "simulated email"} reply from ${p.institution}` };
+        if (p.productType && asset.category !== p.productType && asset.category !== "bank" && asset.category !== "savings") {
+          patch.category = p.productType;
+          patch.label = `${p.productType === "life_policy" ? "Life policy" : "Pension"}${p.reference ? ` ${p.reference}` : ""}${p.inTrust === false ? " (not in trust)" : ""}`;
+        }
+        if (!inEstate) patch.note = `Written in trust — paid outside the estate (${p.institution})`;
+        applyValue(asset.id, inEstate ? p.amount! : 0, patch, p.institution!);
+      }, 2600);
+    },
+    [letters, assets, applyValue],
+  );
+
+  const simulateReply = useCallback(
+    (which: "aviva" | "sw") => {
+      const r = which === "aviva" ? AVIVA_REPLY : SW_REPLY;
+      if (which === "aviva" || which === "sw") setLetterOverrides((s) => ({ ...s, [which]: s[which] === "verified" ? "verified" : "awaiting" }));
+      ingestEmail({ id: uid("sim"), from: r.from, to: estate.email, subject: r.subject, text: r.body.join("\n\n"), receivedAt: nowTime() }, false);
+    },
+    [ingestEmail, estate.email],
+  );
 
   const recordReply = useCallback(
     (assetId: string, value: number) => {
-      const asset = manualAssets.find((a) => a.id === assetId);
+      const asset = assets.find((a) => a.id === assetId);
       if (!asset) return;
       setInbox((m) => [
         {
@@ -384,38 +556,65 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
           institution: asset.institution,
           summary: `Extracted: ${asset.institution} · ${asset.label} · ${gbp(value, 2)}`,
           delta: value,
+          matched: true,
+          real: false,
         },
         ...m,
       ]);
-      setManualAssets((as) => as.map((a) => (a.id === assetId ? { ...a, value, status: "verified", note: "Value confirmed by institution reply" } : a)));
-      setLetterOverrides((s) => ({ ...s, [assetId]: "verified" }));
-      flash(assetId);
-      addActivity(`${asset.institution} confirmed ${asset.label} at ${gbp(value)}`);
-      pushToast(`Balance sheet updated · Tax engine re-run`);
+      applyValue(assetId, value, { note: "Value confirmed by institution reply (logged by executor)" }, asset.institution);
     },
-    [manualAssets, estate.email, estate.name, addActivity, pushToast, flash],
+    [assets, estate.email, estate.name, applyValue],
   );
+
+  const seen = useRef(new Set<string>());
+  const ingestRef = useRef(ingestEmail);
+  useEffect(() => {
+    ingestRef.current = ingestEmail;
+  }, [ingestEmail]);
+  useEffect(() => {
+    if (!inboundAddress || phase === "idle") return;
+    const poll = () =>
+      fetch(`/api/inbound?estate=${encodeURIComponent(slug)}`)
+        .then((r) => (r.ok ? r.json() : { messages: [] }))
+        .then(({ messages }: { messages: InboundEmail[] }) =>
+          messages.forEach((m) => {
+            if (seen.current.has(m.id)) return;
+            seen.current.add(m.id);
+            ingestRef.current(m, true);
+          }),
+        )
+        .catch(() => {});
+    poll();
+    const t = setInterval(poll, 4000);
+    return () => clearInterval(t);
+  }, [inboundAddress, phase, slug]);
 
   const reset = useCallback(() => {
     docs.forEach((d) => d.objectUrl && URL.revokeObjectURL(d.objectUrl));
     setDocs([]);
     setPhase("idle");
     setLogIndex(0);
+    prevLen.current = 0;
     setTab("documents");
-    setBaseAssets(DEMO_ASSETS);
+    setOverrides({});
     setLetterOverrides({});
     setInbox([]);
     setActivity([]);
     setView("executor");
     setCompareChatbot(false);
-    if (isDemo) setInputs(profileInputs);
+    if (isDemo) {
+      setInputs(profileInputs);
+      setAnswers({});
+      setManualGifts([]);
+    }
   }, [docs, isDemo, profileInputs]);
 
   return {
     estate, isDemo, docs, inputs, setInputs, phase, log, logIndex, revealed, tab, setTab, assets, gifts, tax, letters, letterStatus,
     inbox, view, setView, drawer, setDrawer, activity, toasts, flashAsset, engineRuns, compareChatbot, setCompareChatbot,
-    demoLoaded, canInvestigate, loadDemo, loadDemoAndRun, addUploads, removeDoc, addAsset, removeAsset, addGift, removeGift,
-    manualAssets, manualGifts, runInvestigation, skipAnimation, sendAllLetters, simulateAvivaReply, recordReply, reset, pushToast,
+    demoLoaded, caseOpen, canInvestigate, loadDemo, loadDemoAndRun, addUploads, removeDoc, addAsset, removeAsset, addGift, removeGift,
+    manualAssets, manualGifts, runInvestigation, skipAnimation, sendAllLetters, simulateReply, recordReply, reset, pushToast,
+    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs,
   };
 }
 

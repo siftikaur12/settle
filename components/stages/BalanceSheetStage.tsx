@@ -7,7 +7,7 @@ import { ASSET_ICON } from "./InvestigationStage";
 import { gbp, ukDate } from "@/lib/format";
 
 export function BalanceSheetStage() {
-  const { assets, gifts, setDrawer, tax, flashAsset, setTab, view, inputs, docs, isDemo } = useSettle();
+  const { assets, gifts, setDrawer, tax, flashAsset, setTab, view, liabilities, totalLiabilities, openQs } = useSettle();
   const readOnly = view === "beneficiary";
   const known = assets.reduce((s, a) => s + (a.value ?? 0), 0);
   const pending = assets.filter((a) => a.value === null).length;
@@ -18,7 +18,7 @@ export function BalanceSheetStage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Confirmed assets" value={gbp(known)} />
         <Stat label="Values pending" value={`${pending} item${pending === 1 ? "" : "s"}`} tone="amber" />
-        <Stat label="Liabilities" value={gbp(inputs.liabilities)} />
+        <Stat label="Liabilities" value={gbp(totalLiabilities)} />
       </div>
 
       <Card>
@@ -66,18 +66,28 @@ export function BalanceSheetStage() {
                   </td>
                 </tr>
               ))}
-              <SectionRow label="Liabilities" />
-              <tr className="border-b border-slate-100">
-                <td className="px-5 py-3 text-slate-600">
-                  {isDemo ? `No mortgages, loans or debts found across ${docs.length} documents` : inputs.liabilities > 0 ? "Debts and funeral costs (executor-entered)" : "No liabilities recorded"}
-                </td>
-                <td className="px-3 py-3"><Pill tone="confirmed">{isDemo ? "Checked" : "Executor"}</Pill></td>
-                <td />
-                <td className="px-3 py-3 text-right font-semibold tabular-nums">{gbp(inputs.liabilities)}</td>
-                <td className="px-5 py-3 text-right">
-                  <SourceBadge onClick={() => setDrawer(isDemo ? { docId: "barclays" } : { executor: true })} />
-                </td>
-              </tr>
+              <SectionRow label="Liabilities (deductible)" />
+              {liabilities.length === 0 && (
+                <tr className="border-b border-slate-100">
+                  <td colSpan={5} className="px-5 py-3 text-slate-500">
+                    No liabilities recorded yet{openQs.includes("funeral") || openQs.includes("bills") ? " — answer the agent's funeral and final-bills questions on the Agent Log tab" : ""}
+                  </td>
+                </tr>
+              )}
+              {liabilities.map((l) => (
+                <tr key={l.id} className="border-b border-slate-100">
+                  <td className="px-5 py-3">
+                    <div className="font-medium text-slate-900">{l.label}</div>
+                    <div className="text-xs text-slate-500">{l.detail}</div>
+                  </td>
+                  <td className="px-3 py-3"><Pill tone={l.amount === null ? "pending" : "confirmed"}>{l.amount === null ? "Pending" : l.source === "executor" ? "Executor" : "Extracted"}</Pill></td>
+                  <td className="px-3 py-3 text-xs text-slate-600">Deducted from estate</td>
+                  <td className="px-3 py-3 text-right font-semibold tabular-nums">{l.amount === null ? <span className="font-normal text-amber-700">[Pending]</span> : `−${gbp(l.amount, 2)}`}</td>
+                  <td className="px-5 py-3 text-right">
+                    <SourceBadge onClick={() => setDrawer(l.source === "executor" ? { executor: true } : l.source)} />
+                  </td>
+                </tr>
+              ))}
               <SectionRow label="Lifetime gifts (7-year lookback)" />
               {gifts.length === 0 && (
                 <tr className="border-b border-slate-100">

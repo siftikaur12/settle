@@ -7,7 +7,7 @@ import { DocumentView } from "./DocumentView";
 import { gbp } from "@/lib/format";
 
 export function DocumentDrawer() {
-  const { drawer, setDrawer, docs, inputs, assets } = useSettle();
+  const { drawer, setDrawer, docs, inputs, assets, liabilities, totalLiabilities } = useSettle();
   useEffect(() => {
     if (!drawer) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(null);
@@ -48,11 +48,33 @@ export function DocumentDrawer() {
               <p className="mb-2 font-semibold text-slate-900">Estate Property &amp; Family Inputs</p>
               <p>Main residence value entered by the executor: <strong>{gbp(inputs.residenceValue)}</strong></p>
               <p>Passing to direct descendants: <strong>{inputs.passesToDescendants ? "Yes" : "No"}</strong></p>
-              <p>Liabilities (debts, funeral costs): <strong>{gbp(inputs.liabilities)}</strong></p>
+              <p>Liabilities (debts, funeral costs): <strong>{gbp(totalLiabilities, 2)}</strong></p>
+              {liabilities.filter((l) => l.source === "executor").map((l) => (
+                <p key={l.id} className="ml-3 text-xs text-slate-600">· {l.label}: {gbp(l.amount ?? 0, 2)}</p>
+              ))}
               <p className="mt-3 text-xs text-slate-500">Executor-provided values should be supported by a professional valuation for HMRC.</p>
             </div>
           )}
           {doc?.content && <DocumentView content={doc.content} highlight={!isExecutor ? drawer.snippetId : undefined} isImage={doc.kind === "image"} />}
+          {doc?.textLines && (
+            <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Text read by Settle ({doc.readMethod === "ocr" ? "OCR" : "PDF text layer"}) · {doc.extraction?.docType}
+              </div>
+              <ol className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-xs text-slate-700">
+                {doc.textLines.map((t, i) => {
+                  const hit = !isExecutor && drawer.snippetId === `line-${i}`;
+                  return (
+                    <li key={i} ref={hit ? (el) => el?.scrollIntoView({ block: "center" }) : undefined} className={`rounded px-1.5 py-0.5 ${hit ? "bg-amber-200 font-semibold text-slate-900 ring-2 ring-amber-400" : ""}`}>
+                      <span className="mr-2 select-none text-slate-400">{String(i + 1).padStart(2, "0")}</span>
+                      {t}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
+          {doc?.readStatus === "reading" && <p className="mb-4 text-sm text-slate-500">Reading this document…</p>}
           {doc?.objectUrl &&
             (doc.kind === "pdf" ? (
               <iframe src={doc.objectUrl} className="h-full min-h-[80vh] w-full rounded-lg bg-white" title={doc.fileName} />

@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import {
   ArrowRight, Bot, CircleCheck, FileText, Gift, House, Info, Landmark, Link2, LoaderCircle, Mail, PiggyBank,
-  Shield, Briefcase, TriangleAlert, Wallet,
+  Shield, Briefcase, TriangleAlert, Wallet, MessageCircleQuestion,
 } from "lucide-react";
 import { useSettle } from "../store";
+import { ExecutorQuestions } from "../ExecutorQuestions";
 import { Card, CardHeader, Pill } from "../ui";
 import type { LogKind } from "@/lib/demoData";
 import { gbp, ukDate } from "@/lib/format";
@@ -16,6 +17,7 @@ const KIND_STYLE: Record<LogKind, { icon: React.ReactNode; color: string; label:
   flag: { icon: <TriangleAlert className="h-3.5 w-3.5" />, color: "text-amber-300", label: "FLAG" },
   gift: { icon: <Gift className="h-3.5 w-3.5" />, color: "text-fuchsia-300", label: "GIFT" },
   info: { icon: <Info className="h-3.5 w-3.5" />, color: "text-slate-300", label: "INFO" },
+  ask: { icon: <MessageCircleQuestion className="h-3.5 w-3.5" />, color: "text-sky-300", label: "ASK" },
   done: { icon: <CircleCheck className="h-3.5 w-3.5" />, color: "text-emerald-300", label: "DONE" },
 };
 
@@ -40,6 +42,7 @@ export function InvestigationStage() {
   const visibleGifts = gifts.filter((g) => revealed.has(g.id));
 
   return (
+    <div className="space-y-6">
     <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
       <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
@@ -136,7 +139,7 @@ export function InvestigationStage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-slate-900">Gift to {g.recipient} — {ukDate(g.date)}</div>
-                  <div className="text-xs text-slate-500">Potentially Exempt Transfer · 7-year rule applies</div>
+                  <div className="text-xs text-slate-500">{g.date < `${Number(estate.dateOfDeath.slice(0, 4)) - 7}${estate.dateOfDeath.slice(4)}` ? "Over 7 years before death · exempt" : "Potentially Exempt Transfer · 7-year rule applies"}</div>
                 </div>
                 <span className="text-sm font-semibold text-slate-900">{gbp(g.value)}</span>
               </li>
@@ -154,6 +157,8 @@ export function InvestigationStage() {
           </button>
         )}
       </div>
+    </div>
+    {phase === "done" && <ExecutorQuestions />}
     </div>
   );
 }
