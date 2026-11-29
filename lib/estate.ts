@@ -141,7 +141,7 @@ export function buildCustomLetters(estate: EstateInfo, assets: EstateAsset[], to
         id: a.id,
         institution: a.institution,
         department: "Bereavement Team",
-        addressLines: [a.institution, "[Address to be confirmed by executor]"],
+        addressLines: [a.institution, a.category === "bank" || a.category === "savings" ? "Postal address from its bereavement page, or notify via the Death Notification Service (deathnotificationservice.co.uk)" : "Postal address from the institution's bereavement page"],
         reference: a.label,
         subject: req.subject,
         assetId: a.id,

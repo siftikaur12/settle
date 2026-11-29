@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, FileText, Bot, Scale, Calculator, Send, RotateCcw, Mail, Lock, CircleCheck, BookOpen, LogOut, Pencil, Sparkles, ArrowRight, UserRound, FileCheck2 } from "lucide-react";
+import { Eye, FileText, Bot, Scale, Calculator, Send, RotateCcw, Mail, Lock, CircleCheck, BookOpen, LogOut, Pencil, Sparkles, ArrowRight, UserRound, FileCheck2, Landmark } from "lucide-react";
 import { SettleProvider, useSettle, type Tab } from "./store";
 import { UploadStage } from "./stages/UploadStage";
 import { InvestigationStage } from "./stages/InvestigationStage";
@@ -9,6 +9,9 @@ import { BalanceSheetStage } from "./stages/BalanceSheetStage";
 import { TaxStage } from "./stages/TaxStage";
 import { ActionCentre } from "./stages/ActionCentre";
 import { ProbatePack } from "./stages/ProbatePack";
+import { EstateAccounts } from "./stages/EstateAccounts";
+import { AskSettle } from "./AskSettle";
+import { Presenter } from "./Presenter";
 import { BeneficiaryView } from "./BeneficiaryView";
 import { DocumentDrawer } from "./DocumentDrawer";
 import { Onboarding } from "./Onboarding";
@@ -26,6 +29,7 @@ const TABS: { id: Tab; step: string; label: string; icon: React.ReactNode }[] = 
   { id: "tax", step: "4", label: "IHT Engine", icon: <Calculator className="h-4 w-4" /> },
   { id: "actions", step: "5", label: "Action Centre", icon: <Send className="h-4 w-4" /> },
   { id: "probate", step: "6", label: "Probate Pack", icon: <FileCheck2 className="h-4 w-4" /> },
+  { id: "accounts", step: "7", label: "Accounts & Timeline", icon: <Landmark className="h-4 w-4" /> },
 ];
 
 type Gate = { kind: "loading" } | { kind: "auth" } | { kind: "guest" } | { kind: "account"; account: Account; editing?: boolean };
@@ -34,7 +38,15 @@ export default function SettleApp() {
   const [gate, setGate] = useState<Gate>({ kind: "loading" });
   const [guide, setGuide] = useState(false);
 
+  const [presenter, setPresenter] = useState(false);
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("demo")) {
+      setSession({ kind: "guest" });
+      markOnboarded();
+      setPresenter(true);
+      setGate({ kind: "guest" });
+      return;
+    }
     const s = getSession();
     const acc = s?.kind === "account" ? getAccount(s.email) : undefined;
     setGate(s?.kind === "guest" ? { kind: "guest" } : acc ? { kind: "account", account: acc } : { kind: "auth" });
@@ -108,6 +120,8 @@ export default function SettleApp() {
   return (
     <SettleProvider key={`${account?.email ?? "guest"}-${profile.updatedAt}`} profile={profile} workspace={account?.workspace} onWorkspaceChange={persistWorkspace}>
       <Shell
+        presenter={presenter && !account}
+        onTogglePresenter={() => setPresenter((p) => !p)}
         userLabel={account ? account.name : "Guest"}
         onGuide={() => setGuide(true)}
         onSignOut={signOut}
@@ -118,7 +132,7 @@ export default function SettleApp() {
   );
 }
 
-function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: string; onGuide: () => void; onSignOut: () => void; onEditEstate?: () => void }) {
+function Shell({ userLabel, onGuide, onSignOut, onEditEstate, presenter, onTogglePresenter }: { userLabel: string; onGuide: () => void; onSignOut: () => void; onEditEstate?: () => void; presenter: boolean; onTogglePresenter: () => void }) {
   const { tab, setTab, phase, view, setView, demoLoaded, reset, toasts, estate, isDemo } = useSettle();
   const unlocked = (t: Tab) => t === "documents" || (t === "investigation" ? phase !== "idle" : phase === "done");
   const showEstate = !isDemo || demoLoaded;
@@ -137,7 +151,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: str
             </div>
           </div>
           {showEstate && (
-            <div className="hidden items-center gap-3 text-xs xl:flex">
+            <div className="hidden min-w-0 items-center gap-3 text-xs 2xl:flex">
               <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
                 Estate of {estate.name} · d. {ukDate(estate.dateOfDeath)}
               </span>
@@ -162,7 +176,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: str
               </button>
             </div>
             <button onClick={onGuide} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
-              <BookOpen className="h-4 w-4" /> <span className="hidden sm:inline">How it works</span>
+              <BookOpen className="h-4 w-4" /> <span className="hidden lg:inline">How it works</span>
             </button>
             {onEditEstate && (
               <button onClick={onEditEstate} title="Edit estate details" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800">
@@ -172,7 +186,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: str
             <button onClick={reset} title={isDemo ? "Reset demo" : "Restart workflow (keeps your assets)"} className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800">
               <RotateCcw className="h-4 w-4" />
             </button>
-            <span className="hidden items-center gap-1.5 pl-1 text-sm text-slate-600 md:flex">
+            <span className="hidden items-center gap-1.5 pl-1 text-sm text-slate-600 lg:flex">
               <UserRound className="h-4 w-4 text-slate-400" /> {userLabel}
             </span>
             <button onClick={onSignOut} title={isDemo ? "Exit guest mode" : "Sign out"} className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800">
@@ -218,15 +232,20 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate }: { userLabel: str
             {tab === "tax" && <TaxStage />}
             {tab === "actions" && <ActionCentre />}
             {tab === "probate" && <ProbatePack />}
+            {tab === "accounts" && <EstateAccounts />}
           </>
         )}
       </main>
 
       <footer className="no-print mx-auto max-w-7xl px-6 pb-10 text-center text-xs text-slate-400">
         Demo only — not legal or tax advice. IHT figures computed by a deterministic rules engine using 2026/27 thresholds.
+        <br />
+        Settle helps executors who apply for probate themselves and hands complex estates to a regulated firm; it does not carry out reserved legal activities. Documents are read in your browser; if AI is enabled, extracted text (not the files) is sent to the AI provider.
       </footer>
 
       <DocumentDrawer />
+      <AskSettle />
+      {isDemo && <Presenter active={presenter} onToggle={onTogglePresenter} />}
 
       <div className="no-print fixed bottom-6 right-6 z-50 space-y-2">
         {toasts.map((t) => (

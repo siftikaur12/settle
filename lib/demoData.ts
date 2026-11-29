@@ -245,7 +245,7 @@ export interface LogEntry {
   text: string;
   detail?: string;
   sources?: SourceRef[];
-  reveals?: string;
+  reveals?: string | string[];
 }
 
 export const AGENT_LOG: LogEntry[] = [

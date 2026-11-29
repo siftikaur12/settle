@@ -66,10 +66,26 @@ export function UploadStage() {
           <div className="font-medium text-slate-800">Drag &amp; drop estate documents</div>
           <div className="text-sm text-slate-500">Statements, policy letters, dividend statements, bills — PDF or photo. Read in your browser.</div>
           <div className="mt-3 text-xs text-slate-500" onClick={(e) => e.stopPropagation()}>
-            No file to hand? Try a sample:{" "}
-            <a href="/samples/Computershare_Dividend_Statement.pdf" download className="font-medium text-emerald-700 underline underline-offset-2">dividend statement (PDF)</a>
-            {" · "}
-            <a href="/samples/British_Gas_Final_Bill.jpg" download className="font-medium text-emerald-700 underline underline-offset-2">final energy bill (photo)</a>
+            No file to hand? Load a sample:{" "}
+            {[
+              ["Computershare_Dividend_Statement.pdf", "dividend statement (PDF)", "application/pdf"],
+              ["British_Gas_Final_Bill.jpg", "final energy bill (photo)", "image/jpeg"],
+            ].map(([f, label, type], i) => (
+              <span key={f}>
+                {i > 0 && " · "}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const blob = await (await fetch(`/samples/${f}`)).blob();
+                    addUploads([new File([blob], f, { type })]);
+                  }}
+                  className="font-medium text-emerald-700 underline underline-offset-2"
+                >
+                  {label}
+                </button>
+                <a href={`/samples/${f}`} download className="ml-1 text-slate-400 hover:text-slate-600" title="Download">↓</a>
+              </span>
+            ))}
           </div>
           <input
             ref={inputRef}

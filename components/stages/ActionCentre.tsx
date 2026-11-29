@@ -11,7 +11,11 @@ import { gbp, money } from "@/lib/format";
 export const STATUS_LABEL: Record<LetterStatus, string> = { ready: "Ready to send", awaiting: "Awaiting Reply", verified: "Verified" };
 
 export function ActionCentre() {
-  const { letterStatus, letters, sendAllLetters, simulateReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo } = useSettle();
+  const { letterStatus, letters, sendAllLetters, simulateReply, recordReply, inbox, assets, tax, engineRuns, estate, isDemo, ai, redraftLetter, ingestEmail } = useSettle();
+  const [paste, setPaste] = useState({ open: false, from: "", text: "" });
+  const [redrafting, setRedrafting] = useState<string | null>(null);
+  const nsi = assets.find((a) => a.institution === "NS&I" && a.value !== null);
+  const frozen = assets.filter((a) => (a.category === "bank" || a.category === "savings") && a.value !== null && !/shareholding/i.test(a.label));
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyValue, setReplyValue] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -56,6 +60,30 @@ export function ActionCentre() {
             <div className="mt-0.5 text-xs text-slate-500">
               {BARCLAYS_PROBATE_THRESHOLD.rule} Source: {BARCLAYS_PROBATE_THRESHOLD.source} (checked {BARCLAYS_PROBATE_THRESHOLD.checked}). Banks change these limits, so confirm before relying on it.
             </div>
+          </div>
+        </div>
+      )}
+
+      {nsi && nsi.value! > 5_000 && (
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-300 bg-white px-5 py-4 text-sm shadow-sm">
+          <Zap className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">NS&amp;I needs the grant</div>
+            <div className="font-medium text-slate-900">
+              NS&amp;I Premium Bonds ({gbp(nsi.value!)}) are over NS&amp;I&apos;s £5,000 limit for paying out without probate.{barclays ? " Barclays can be closed now; NS&I will need the Grant of Probate." : ""}
+            </div>
+          </div>
+        </div>
+      )}
+      {tax.totalTax > 0 && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 to-white px-5 py-4 text-sm shadow-sm">
+          <Zap className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-amber-700">Smart next action: paying the tax before probate</div>
+            <div className="font-medium text-slate-900">
+              {money(tax.totalTax)} IHT must be paid before the grant is issued, but the estate&apos;s money is frozen until then. Use HMRC&apos;s Direct Payment Scheme: send form IHT423 to {frozen.map((a) => a.institution).join(" and ") || "the deceased's banks"} so they pay HMRC straight from {estate.firstName}&apos;s accounts.
+            </div>
+            <div className="mt-0.5 text-xs text-slate-500">One IHT423 per institution. Get the IHT reference first (online or form IHT422). Tax on the house can be paid in 10 annual instalments.</div>
           </div>
         </div>
       )}
@@ -140,7 +168,7 @@ export function ActionCentre() {
                         className="flex items-center gap-2 rounded-lg border-2 border-dashed border-emerald-400 bg-emerald-50 px-3 py-2 text-left text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
                       >
                         {avivaBusy ? <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" /> : <Inbox className="h-4 w-4 shrink-0" />}
-                        {l.id === "aviva" ? "Simulate Aviva Email Reply: Policy payout confirmed at £31,400" : "Simulate Scottish Widows Reply: it's a £40,000 life policy, not in trust"}
+                        {l.id === "aviva" ? "Simulated reply (demo): Aviva confirms £31,400 payout" : "Simulated reply (demo): Scottish Widows — £40,000 life policy, not in trust"}
                       </button>
                     </div>
                   )}
@@ -149,7 +177,20 @@ export function ActionCentre() {
                       <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-5 font-serif text-[13px] leading-relaxed text-slate-800">
                         {letterText(l, estate)}
                       </pre>
-                      <div className="mt-3 flex gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {ai.enabled && (
+                          <button
+                            onClick={async () => {
+                              setRedrafting(l.id);
+                              await redraftLetter(l.id);
+                              setRedrafting(null);
+                            }}
+                            disabled={redrafting === l.id}
+                            className="flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                          >
+                            {redrafting === l.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />} Redraft with AI
+                          </button>
+                        )}
                         <button onClick={() => copy(l)} className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                           {copied === l.id ? <CircleCheck className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />} {copied === l.id ? "Copied" : "Copy"}
                         </button>
@@ -167,7 +208,35 @@ export function ActionCentre() {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader icon={<Inbox className="h-4 w-4" />} title="Estate inbox" subtitle={estate.email} />
+            <CardHeader
+              icon={<Inbox className="h-4 w-4" />}
+              title="Estate inbox"
+              subtitle={estate.email}
+              right={
+                <button onClick={() => setPaste({ ...paste, open: !paste.open })} className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                  Paste a reply
+                </button>
+              }
+            />
+            {paste.open && (
+              <form
+                className="space-y-2 border-b border-slate-100 px-5 py-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!paste.text.trim()) return;
+                  const first = paste.text.split("\n")[0].slice(0, 80);
+                  ingestEmail({ id: `paste-${Date.now()}`, from: paste.from || "pasted reply", to: estate.email, subject: first, text: paste.text, receivedAt: new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) }, true);
+                  setPaste({ open: false, from: "", text: "" });
+                }}
+              >
+                <input value={paste.from} onChange={(e) => setPaste({ ...paste, from: e.target.value })} placeholder="From (e.g. claims@aviva.co.uk)" className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-emerald-500" />
+                <textarea value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} rows={5} placeholder="Paste the institution's email or letter text…" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500" />
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-slate-500">{ai.enabled ? `Read by rules, then ${ai.model} if needed · amounts must appear in the text` : "Read by deterministic rules"}</span>
+                  <button className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Process reply</button>
+                </div>
+              </form>
+            )}
             {inbox.length === 0 ? (
               <div className="px-5 py-10 text-center text-sm text-slate-400">No replies yet. Institutions reply here; the agent reads and reconciles them automatically.</div>
             ) : (
@@ -175,7 +244,7 @@ export function ActionCentre() {
                 {inbox.map((e) => (
                   <li key={e.id} className="px-5 py-4 animate-[fadeUp_0.4s_ease-out]">
                     <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span className="flex items-center gap-1.5 font-mono">{e.real && <span className="rounded bg-sky-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-sky-800">REAL EMAIL</span>}{e.from}</span>
+                      <span className="flex items-center gap-1.5 font-mono">{e.real ? <span className="rounded bg-sky-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-sky-800">{e.id.startsWith("paste-") ? "PASTED" : "REAL EMAIL"}</span> : e.id.startsWith("sim-") ? <span className="rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-600">SIMULATED</span> : null}{e.from}</span>
                       <span>{e.receivedAt}</span>
                     </div>
                     <div className="mt-1 text-sm font-semibold text-slate-900">{e.subject}</div>

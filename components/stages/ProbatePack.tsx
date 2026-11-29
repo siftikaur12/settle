@@ -82,7 +82,7 @@ export function ProbatePack() {
               <li>Complete IHT400 with the schedules ticked below and send it to HMRC.</li>
               {tax.totalTax > 0 && (
                 <li>
-                  Pay {money(tax.totalTax)} IHT (or the first instalment on property) — due by <strong>{ukDate(ihtDueDate(estate.dateOfDeath))}</strong>; interest runs after that.
+                  Pay {money(tax.totalTax)} IHT (or the first instalment on property) — due by <strong>{ukDate(ihtDueDate(estate.dateOfDeath))}</strong>; interest runs after that. The accounts are frozen, so use HMRC&apos;s Direct Payment Scheme (form IHT423) to have the banks pay HMRC directly.
                 </li>
               )}
               <li>Wait 20 working days after sending IHT400, then apply for probate (online at gov.uk, or {form.split(" ")[0]}).</li>
@@ -197,7 +197,7 @@ export function ProbatePack() {
             ["Inheritance tax", excepted ? "Excepted estate — no IHT400" : `IHT400 sent to HMRC${tax.totalTax ? ` · ${money(tax.totalTax)} payable` : " · no tax payable"}`],
             ["Gross value of estate", gbp(tax.estate.grossEstate, 2)],
             ["Net value of estate", gbp(tax.estate.netEstate, 2)],
-            ["Beneficiaries (for your records)", estate.beneficiaries.map((b) => `${b.name}${b.share ? ` (${b.share})` : ""}`).join(", ") || "—"],
+            ["Beneficiaries (for your records)", will === undefined ? "Shown once the will question is answered" : estate.beneficiaries.map((b) => `${b.name}${b.share ? ` (${b.share})` : ""}`).join(", ") || "—"],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{k}</dt>
