@@ -76,6 +76,8 @@ export interface Extraction {
   references: string[];
   findings: Finding[];
   lineCount: number;
+  engine?: "rules" | "ai";
+  model?: string;
 }
 
 const MONEY = /£\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?/g;
@@ -226,7 +228,7 @@ export function extractFromText(rawLines: string[], ctx: { deceasedName: string 
     });
   }
 
-  return { institution, institutionType: inst?.type ?? (institution ? "council" : null), docType, nameMatch, references, findings, lineCount: lines.length };
+  return { institution, institutionType: inst?.type ?? (institution ? "council" : null), docType, nameMatch, references, findings, lineCount: lines.length, engine: "rules" };
 }
 
 function gbpPlain(n: number) {

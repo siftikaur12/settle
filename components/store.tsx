@@ -149,6 +149,12 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const profileInputs = useMemo(() => inputsFromProfile(profile), [profile]);
 
   const [inboundAddress, setInboundAddress] = useState<string | null>(null);
+  const [ai, setAi] = useState<{ enabled: boolean; provider?: string; model?: string }>({ enabled: false });
+  const aiRef = useRef(ai);
+  useEffect(() => {
+    aiRef.current = ai;
+  }, [ai]);
+  const [letterBodies, setLetterBodies] = useState<Record<string, string[]>>({});
   const slug = baseEstate.email.split("@")[0];
   const estate = useMemo(
     () => ({ ...baseEstate, email: inboundAddress ? inboundAddress.replace("@", `+${slug}@`) : baseEstate.email, realInbox: !!inboundAddress }),
@@ -183,6 +189,10 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   }, [isDemo, manualAssets, manualGifts, inputs, answers, overrides, letterOverrides, onWorkspaceChange]);
 
   useEffect(() => {
+    fetch("/api/ai/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => c && setAi(c))
+      .catch(() => {});
     fetch("/api/inbound/config")
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => c?.address && setInboundAddress(c.address))
@@ -355,8 +365,8 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
 
   const letters: LetterSpec[] = useMemo(() => {
     const extraAssets = isDemo ? assets.filter((a) => !DEMO_ASSETS.some((d) => d.id === a.id)) : assets;
-    return [...(demoLoaded ? buildLetters(todayLong()) : []), ...(caseOpen ? buildCustomLetters(estate, extraAssets, todayLong()) : [])];
-  }, [isDemo, demoLoaded, caseOpen, estate, assets]);
+    return [...(demoLoaded ? buildLetters(todayLong()) : []), ...(caseOpen ? buildCustomLetters(estate, extraAssets, todayLong()) : [])].map((l) => (letterBodies[l.id] ? { ...l, body: [...l.body.slice(0, 2), ...letterBodies[l.id]] } : l));
+  }, [isDemo, demoLoaded, caseOpen, estate, assets, letterBodies]);
   const letterStatus = useMemo<Record<string, LetterStatus>>(() => Object.fromEntries(letters.map((l) => [l.id, letterOverrides[l.id] ?? "ready"])), [letters, letterOverrides]);
 
   const pushToast = useCallback((text: string) => {
@@ -393,9 +403,19 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       setDocs((d) => [...d, ...created.map((c) => c.doc)]);
       created.forEach(({ file, doc }) => {
         readDocument(file)
-          .then(({ lines, method }) => {
-            const extraction = extractFromText(lines, { deceasedName: baseEstate.name });
-            setDocs((ds) => ds.map((x) => (x.id === doc.id ? { ...x, readStatus: "done", readMethod: method, textLines: lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean), extraction } : x)));
+          .then(async ({ lines, method }) => {
+            const textLines = lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+            let extraction = extractFromText(textLines, { deceasedName: baseEstate.name });
+            if (aiRef.current.enabled) {
+              try {
+                const r = await fetch("/api/ai/extract", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: textLines, fileName: doc.fileName, deceasedName: baseEstate.name }) });
+                const d = r.ok ? await r.json() : null;
+                if (d?.extraction && (d.extraction.findings.length || !extraction.findings.length)) extraction = d.extraction;
+              } catch {
+                /* fall back to deterministic rules */
+              }
+            }
+            setDocs((ds) => ds.map((x) => (x.id === doc.id ? { ...x, readStatus: "done", readMethod: method, textLines, extraction } : x)));
             const n = extraction.findings.length;
             addActivity(`${doc.fileName} read — ${n ? plural(n, "finding") : "nothing recognised"}`);
           })
@@ -510,15 +530,28 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   );
 
   const ingestEmail = useCallback(
-    (email: InboundEmail, real: boolean) => {
+    async (email: InboundEmail, real: boolean) => {
       const candidates = letters.map((l) => ({ id: l.assetId ?? l.id, institution: l.institution }));
-      const p = parseReply(email, candidates);
+      let p = parseReply(email, candidates);
+      let viaAi = false;
+      if ((!p.candidateId || p.amount === null) && aiRef.current.enabled) {
+        try {
+          const r = await fetch("/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...email, candidates }) });
+          const d = r.ok ? await r.json() : null;
+          if (d?.candidateId) {
+            p = { ...p, ...d, amount: d.amount ?? p.amount };
+            viaAi = true;
+          }
+        } catch {
+          /* keep rules result */
+        }
+      }
       const asset = p.candidateId ? assets.find((a) => a.id === p.candidateId) : undefined;
       const matched = !!asset && p.amount !== null;
       const inEstate = p.inTrust !== true;
       const typeLabel = p.productType === "life_policy" ? "life policy" : p.productType === "pension" ? "pension" : null;
       const summary = matched
-        ? `Extracted: ${p.institution}${typeLabel ? ` · ${typeLabel}` : ""}${p.reference ? ` ${p.reference}` : ""} · ${gbp(p.amount!, 2)}${p.inTrust === false ? " · not in trust → payable to estate" : p.inTrust ? " · written in trust → outside the estate" : ""}`
+        ? `${viaAi ? "AI-read (amount verified in email)" : "Extracted"}: ${p.institution}${typeLabel ? ` · ${typeLabel}` : ""}${p.reference ? ` ${p.reference}` : ""} · ${gbp(p.amount!, 2)}${p.inTrust === false ? " · not in trust → payable to estate" : p.inTrust ? " · written in trust → outside the estate" : ""}`
         : p.institution
           ? `Matched ${p.institution}, but no amount found → flagged for executor review`
           : "Couldn't match this email to an institution → flagged for executor review";
@@ -602,6 +635,45 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     return () => clearInterval(t);
   }, [inboundAddress, phase, slug]);
 
+  const redraftLetter = useCallback(
+    async (letterId: string) => {
+      const l = letters.find((x) => x.id === letterId);
+      const asset = assets.find((a) => a.id === l?.assetId);
+      if (!l) return false;
+      const r = await fetch("/api/ai/letter", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          asset: asset ? { institution: asset.institution, label: asset.label, category: asset.category, value: asset.value } : { institution: l.institution, label: l.reference },
+          reference: l.reference,
+          estate: { name: estate.name, dateOfDeath: estate.dateOfDeath, executor: estate.executor },
+          currentRequest: l.body.slice(2),
+        }),
+      });
+      const d = r.ok ? await r.json() : null;
+      if (!d?.body) return false;
+      setLetterBodies((b) => ({ ...b, [letterId]: d.body }));
+      addActivity(`Letter to ${l.institution} redrafted with AI`);
+      return true;
+    },
+    [letters, assets, estate, addActivity],
+  );
+
+  const taxInput = useMemo(
+    () => ({
+      dateOfDeath: estate.dateOfDeath,
+      assets: assets.map(({ id, label, category, value }) => ({ id, label, category, value })),
+      liabilities: totalLiabilities,
+      residence: { value: inputs.residenceValue, passesToDirectDescendants: inputs.passesToDescendants },
+      transferredNrb: inputs.maritalStatus === "widowed" ? inputs.transferredNrb : 0,
+      transferredRnrb: inputs.maritalStatus === "widowed" ? inputs.transferredRnrb : 0,
+      toSpouse: inputs.maritalStatus === "married" ? (inputs.spouseAll ? 1e12 : inputs.toSpouse) : 0,
+      toCharity: inputs.toCharity,
+      gifts: gifts.map(({ id, recipient, date, value, exemption }) => ({ id, recipient, date, value, exemption })),
+    }),
+    [estate.dateOfDeath, assets, totalLiabilities, inputs, gifts],
+  );
+
   const reset = useCallback(() => {
     docs.forEach((d) => d.objectUrl && URL.revokeObjectURL(d.objectUrl));
     setDocs([]);
@@ -615,6 +687,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     setActivity([]);
     setView("executor");
     setCompareChatbot(false);
+    setLetterBodies({});
     if (isDemo) {
       setInputs(profileInputs);
       setAnswers({});
@@ -627,7 +700,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     inbox, view, setView, drawer, setDrawer, activity, toasts, flashAsset, engineRuns, compareChatbot, setCompareChatbot,
     demoLoaded, caseOpen, canInvestigate, loadDemo, loadDemoAndRun, addUploads, removeDoc, addAsset, removeAsset, addGift, removeGift,
     manualAssets, manualGifts, runInvestigation, skipAnimation, sendAllLetters, simulateReply, recordReply, reset, pushToast,
-    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs,
+    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs, ai, redraftLetter, taxInput,
   };
 }
 
