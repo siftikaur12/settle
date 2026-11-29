@@ -11,6 +11,7 @@ import { ActionCentre } from "./stages/ActionCentre";
 import { ProbatePack } from "./stages/ProbatePack";
 import { EstateAccounts } from "./stages/EstateAccounts";
 import { AskSettle } from "./AskSettle";
+import { AiEnable } from "./AiEnable";
 import { Presenter } from "./Presenter";
 import { BeneficiaryView } from "./BeneficiaryView";
 import { DocumentDrawer } from "./DocumentDrawer";
@@ -175,6 +176,7 @@ function Shell({ userLabel, onGuide, onSignOut, onEditEstate, presenter, onToggl
                 <Eye className="h-3.5 w-3.5" /> Beneficiary view
               </button>
             </div>
+            <AiEnable compact />
             <button onClick={onGuide} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
               <BookOpen className="h-4 w-4" /> <span className="hidden lg:inline">How it works</span>
             </button>

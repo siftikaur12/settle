@@ -2,7 +2,7 @@
 
 Settle reads an estate's paperwork, connects clues across documents to find hidden assets, builds a cited balance sheet, runs a **deterministic UK Inheritance Tax rules engine**, and drafts the letters an executor needs to send — with a dedicated inbound email per estate so institution replies update the estate automatically.
 
-Built for a live hackathon demo: all state is in-memory, no database or API keys required.
+Built for a live hackathon demo: all state is in-memory, no database or API keys required (the optional AI runs in the browser).
 
 ## Getting in
 
@@ -35,13 +35,20 @@ Built for a live hackathon demo: all state is in-memory, no database or API keys
 
 The ↺ button in the header resets the demo.
 
-## AI (optional, needs an API key)
+## AI (no API key: runs in the browser)
 
-Set `AI_API_KEY` (provider detected from the prefix) or one of `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` (optionally `AI_PROVIDER`, `AI_MODEL`) and restart. Defaults: `gemini-2.5-flash`, `claude-sonnet-4-5`, `gpt-4.1-mini`. All calls go through `lib/ai/llm.ts` (plain `fetch`, no SDKs) and are rate-limited per IP.
+Click **Enable AI** in the header (or in Ask Settle). Settle downloads a small open model, Qwen2.5 Instruct, into the browser with [transformers.js](https://huggingface.co/docs/transformers.js) and runs it in a Web Worker. No server, no key, no cost.
 
-| Feature | Route | Guard |
+- **WebGPU (desktop Chrome/Edge):** Qwen2.5-1.5B-Instruct (q4f16, about 1 GB).
+- **No WebGPU:** Qwen2.5-0.5B-Instruct on CPU/WASM (q4, about 0.5 GB). It works, but it is slow and less accurate.
+- The model is cached after the first load, so open the site on the stage laptop once beforehand.
+- Small models are much weaker than hosted ones. For the demo case, the curated log stays the main story, and the on-device AI adds a cited "AI cross-check" underneath. Everything it says passes the same guards.
+
+Optional: if a server key is set (`AI_API_KEY`, or `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`), the same tasks (`lib/ai/tasks.ts`) run on the server via `lib/ai/llm.ts` instead.
+
+| Feature | Server route (optional) | Guard |
 |---|---|---|
-| Investigation log for the demo case | `/api/ai/investigate` | Every step must cite a document line; steps quoting an amount not on the cited line are discarded. Falls back to `lib/cachedInvestigation.json`, then to the scripted log (labelled SCRIPTED). |
+| Investigation log for the demo case | `/api/ai/investigate` | Every step must cite a document line; steps quoting an amount not on the cited line are discarded. Shown as an "AI cross-check" after the curated log; 2-minute timeout on-device. The badge says SCRIPTED when AI is off. |
 | Reading uploaded documents | `/api/ai/extract` | Values must appear on the cited line, otherwise left pending. Deterministic rules (`lib/extract.ts`) run first and remain the fallback. |
 | Reading replies (email or pasted) | `/api/ai/reply` | Only used when the rules can't match; the amount must appear verbatim in the email. |
 | Ask Settle chat | `/api/ai/chat` | The model must call the `calculate_iht` tool (the deterministic engine) for every figure. |

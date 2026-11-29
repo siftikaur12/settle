@@ -34,6 +34,8 @@ import {
   type QuestionId,
 } from "@/lib/questions";
 import { readDocument } from "./readDocument";
+import { aiClient, type AiMode } from "./aiClient";
+import { loadLocalModel, localStatus, onLocalStatus, type LocalStatus } from "./localAi";
 import { docLines } from "@/lib/docText";
 import cachedInvestigation from "@/lib/cachedInvestigation.json";
 
@@ -151,7 +153,13 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const profileInputs = useMemo(() => inputsFromProfile(profile), [profile]);
 
   const [inboundAddress, setInboundAddress] = useState<string | null>(null);
-  const [ai, setAi] = useState<{ enabled: boolean; provider?: string; model?: string }>({ enabled: false });
+  const [serverAi, setAi] = useState<{ enabled: boolean; provider?: string; model?: string }>({ enabled: false });
+  const [local, setLocal] = useState<LocalStatus>(localStatus());
+  useEffect(() => onLocalStatus(setLocal), []);
+  const ai = useMemo(() => {
+    const mode: AiMode = serverAi.enabled ? "server" : local.state === "ready" ? "local" : "none";
+    return { enabled: mode !== "none", mode, provider: mode === "server" ? serverAi.provider : "on-device", model: mode === "server" ? serverAi.model : mode === "local" ? `${local.model} (on-device, ${local.device})` : undefined };
+  }, [serverAi, local]);
   const aiRef = useRef(ai);
   useEffect(() => {
     aiRef.current = ai;
@@ -264,22 +272,13 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
   const log: LogEntry[] = useMemo(() => {
     if (!caseOpen) return [];
     let base = isDemo ? AGENT_LOG : customBaseLog(estate, assets, gifts);
-    if (isDemo && aiRun.status === "running") base = [AGENT_LOG[0], { kind: "info", text: `Sending ${docs.filter((d) => d.origin === "demo").length} documents to the AI agent (${ai.model ?? "model"})…`, detail: "It reads every line, cross-references documents and must cite a source line for every fact" }];
-    if (isDemo && aiRun.status === "failed") base = [{ ...AGENT_LOG[0], detail: `Scripted walkthrough — ${aiRun.note}. Add an AI key to run the live agent.` }, ...AGENT_LOG.slice(1)];
+    if (isDemo && aiRun.status === "failed") base = [{ ...AGENT_LOG[0], detail: `Scripted walkthrough (${aiRun.note}). Enable on-device AI for a live cross-check.` }, ...AGENT_LOG.slice(1)];
+    if (isDemo && aiRun.status === "running") base = [...AGENT_LOG, { kind: "info", text: `On-device AI (${ai.model ?? "model"}) is re-reading all ${docs.filter((d) => d.origin === "demo").length} documents as a cross-check…`, detail: "It must cite a source line for every fact; anything it can't support is discarded" }];
     if (isDemo && aiRun.status === "done" && aiRun.steps) {
-      const revealedIds = new Set<string>();
-      const steps = aiRun.steps.map((st) => {
-        const hits = DEMO_ASSETS.filter((a) => a.source !== "executor" && !revealedIds.has(a.id) && st.sources?.some((s) => s.docId === (a.source as SourceRef).docId && (!(a.source as SourceRef).snippetId || s.snippetId === (a.source as SourceRef).snippetId)));
-        hits.forEach((h) => revealedIds.add(h.id));
-        const giftHit = !revealedIds.has(DEMO_GIFT.id) && st.sources?.some((s) => s.docId === "barclays" && s.snippetId === "gift");
-        if (giftHit) revealedIds.add(DEMO_GIFT.id);
-        return { ...st, reveals: [...hits.map((h) => h.id), ...(giftHit ? [DEMO_GIFT.id] : [])] };
-      });
-      const rest = [...DEMO_ASSETS.map((a) => a.id), DEMO_GIFT.id].filter((id) => !revealedIds.has(id));
       base = [
-        { kind: "info", text: `Estate workspace created. AI agent: ${aiRun.model}${aiRun.note ? ` · ${aiRun.note}` : ""}`, detail: "Every fact below cites a document line; steps quoting amounts not found on the cited line were discarded" },
-        ...steps,
-        { kind: "info", text: "Adding executor-entered main residence and cross-checking findings against the verified extraction", reveals: rest },
+        ...AGENT_LOG,
+        { kind: "info", text: `AI cross-check · ${aiRun.model}${aiRun.note ? ` · ${aiRun.note}` : ""}`, detail: `${aiRun.steps.length} cited observations kept; steps quoting amounts not on the cited line were discarded` },
+        ...aiRun.steps.map((st) => ({ ...st, text: `AI: ${st.text}` })),
       ];
     }
     const uploads: LogEntry[] = docs
@@ -429,9 +428,8 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
             let extraction = extractFromText(textLines, { deceasedName: baseEstate.name });
             if (aiRef.current.enabled) {
               try {
-                const r = await fetch("/api/ai/extract", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lines: textLines, fileName: doc.fileName, deceasedName: baseEstate.name }) });
-                const d = r.ok ? await r.json() : null;
-                if (d?.extraction && (d.extraction.findings.length || !extraction.findings.length)) extraction = d.extraction;
+                const x = await aiClient.extract(aiRef.current.mode, { lines: textLines, fileName: doc.fileName, deceasedName: baseEstate.name });
+                if (x && (x.findings.length || !extraction.findings.length)) extraction = x;
               } catch {
                 /* fall back to deterministic rules */
               }
@@ -511,16 +509,12 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
         if (cached.steps?.length) setAiRun({ status: "done", steps: mapSteps(cached.steps), model: cached.model, note: `cached run (${why})` });
         else setAiRun({ status: "failed", note: why });
       };
-      if (!aiRef.current.enabled) return fallbackToCache("no AI key on this server");
+      if (!aiRef.current.enabled) return fallbackToCache("on-device AI not enabled");
       setAiRun({ status: "running" });
-      fetch("/api/ai/investigate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ deceased: { name: baseEstate.name, dateOfDeath: baseEstate.dateOfDeath }, documents: demoDocs.map((d) => ({ docId: d.id, fileName: d.fileName, lines: docLines(d).lines })) }),
-      })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      aiClient
+        .investigate(aiRef.current.mode, { deceased: { name: baseEstate.name, dateOfDeath: baseEstate.dateOfDeath }, documents: demoDocs.map((d) => ({ docId: d.id, fileName: d.fileName, lines: docLines(d).lines })) })
         .then((d) => (d.steps?.length ? setAiRun({ status: "done", steps: mapSteps(d.steps), model: d.model, note: d.cached ? "cached on server" : undefined }) : fallbackToCache("AI returned no verifiable steps")))
-        .catch(() => fallbackToCache("AI call failed"));
+        .catch((e) => fallbackToCache(String(e?.message ?? e).slice(0, 80)));
     },
     [baseEstate.name, baseEstate.dateOfDeath],
   );
@@ -593,8 +587,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       let viaAi = false;
       if ((!p.candidateId || p.amount === null) && aiRef.current.enabled) {
         try {
-          const r = await fetch("/api/ai/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...email, candidates }) });
-          const d = r.ok ? await r.json() : null;
+          const d = await aiClient.reply(aiRef.current.mode, { from: email.from, subject: email.subject, text: email.text, candidates });
           if (d?.candidateId) {
             p = { ...p, ...d, amount: d.amount ?? p.amount };
             viaAi = true;
@@ -697,19 +690,19 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
       const l = letters.find((x) => x.id === letterId);
       const asset = assets.find((a) => a.id === l?.assetId);
       if (!l) return false;
-      const r = await fetch("/api/ai/letter", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
+      let body: string[] | null = null;
+      try {
+        body = await aiClient.letter(aiRef.current.mode, {
           asset: asset ? { institution: asset.institution, label: asset.label, category: asset.category, value: asset.value } : { institution: l.institution, label: l.reference },
           reference: l.reference,
           estate: { name: estate.name, dateOfDeath: estate.dateOfDeath, executor: estate.executor },
           currentRequest: l.body.slice(2),
-        }),
-      });
-      const d = r.ok ? await r.json() : null;
-      if (!d?.body) return false;
-      setLetterBodies((b) => ({ ...b, [letterId]: d.body }));
+        });
+      } catch {
+        return false;
+      }
+      if (!body?.length) return false;
+      setLetterBodies((b) => ({ ...b, [letterId]: body }));
       addActivity(`Letter to ${l.institution} redrafted with AI`);
       return true;
     },
@@ -758,7 +751,7 @@ function useSettleState({ profile, workspace, onWorkspaceChange }: StoreProps) {
     inbox, view, setView, drawer, setDrawer, activity, toasts, flashAsset, engineRuns, compareChatbot, setCompareChatbot,
     demoLoaded, caseOpen, canInvestigate, loadDemo, loadDemoAndRun, addUploads, removeDoc, addAsset, removeAsset, addGift, removeGift,
     manualAssets, manualGifts, runInvestigation, skipAnimation, sendAllLetters, simulateReply, recordReply, reset, pushToast,
-    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs, ai, redraftLetter, taxInput, aiRun, ingestEmail,
+    liabilities, totalLiabilities, answers, setAnswer, clearAnswer, questions, openQs, ai, redraftLetter, taxInput, aiRun, ingestEmail, local, enableLocalAi: loadLocalModel,
   };
 }
 

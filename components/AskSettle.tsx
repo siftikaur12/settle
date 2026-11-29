@@ -4,11 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, Calculator, LoaderCircle, MessageCircle, Send, X } from "lucide-react";
 import { useSettle } from "./store";
 import { money } from "@/lib/format";
+import { aiClient } from "./aiClient";
+import { quickScenario } from "@/lib/ai/quickScenario";
+import { AiEnable } from "./AiEnable";
 
 interface Msg {
   role: "user" | "assistant";
   content: string;
   runs?: { why: string; result: { totalTax: number; headroom: number; taxableEstate: number } }[];
+  via?: "engine";
 }
 
 const SUGGESTIONS = ["What if the house is actually worth £450,000?", "Why is the £5,000 gift not taxed?", "How much tax if her husband's allowances transfer?", "What should I do next?"];
@@ -20,7 +24,9 @@ export function AskSettle() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs, busy]);
 
   const send = async (q: string) => {
     if (!q.trim() || busy) return;
@@ -29,10 +35,17 @@ export function AskSettle() {
     setText("");
     setBusy(true);
     try {
-      const r = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
+      const quick = quickScenario(q, taxInput);
+      if (quick) {
+        setMsgs((m) => [...m, { role: "assistant", content: quick.answer, runs: quick.toolRuns, via: "engine" }]);
+        return;
+      }
+      if (!ai.enabled) {
+        setMsgs((m) => [...m, { role: "assistant", content: "I can answer what-ifs about amounts instantly (e.g. \"what if the house is worth £450k?\"). For free-form questions, enable on-device AI above; it runs in your browser with no API key." }]);
+        return;
+      }
+      const d = await aiClient
+        .chat(ai.mode, {
           messages: next.map(({ role, content }) => ({ role, content })),
           context: {
             taxInput,
@@ -48,9 +61,8 @@ export function AskSettle() {
               currentResult: { totalTax: tax.totalTax, headroom: tax.headroom, excepted: tax.excepted.isExcepted },
             },
           },
-        }),
-      });
-      const d = await r.json();
+        })
+        .catch((e) => ({ error: String(e), answer: undefined, toolRuns: undefined }));
       setMsgs((m) => [...m, { role: "assistant", content: d.answer ?? d.error ?? "Something went wrong.", runs: d.toolRuns }]);
     } catch {
       setMsgs((m) => [...m, { role: "assistant", content: "Couldn't reach the AI service." }]);
@@ -70,7 +82,7 @@ export function AskSettle() {
               <Bot className="h-4 w-4 text-emerald-400" />
               <div>
                 <div className="text-sm font-semibold">Ask Settle</div>
-                <div className="text-[11px] text-slate-400">{ai.enabled ? `${ai.model} · every figure from the tax engine` : "AI not configured on this server"}</div>
+                <div className="text-[11px] text-slate-400">{ai.enabled ? `${ai.model} · every figure from the tax engine` : "Tax-engine what-ifs · enable AI for free-form questions"}</div>
               </div>
             </div>
             <button onClick={() => setOpen(false)} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Close chat">
@@ -81,13 +93,12 @@ export function AskSettle() {
             {msgs.length === 0 && (
               <div className="space-y-2">
                 <p className="text-slate-500">Ask about this estate in plain English. Settle runs the deterministic tax engine for every number.</p>
-                {ai.enabled &&
-                  SUGGESTIONS.map((s) => (
+                {SUGGESTIONS.map((s) => (
                     <button key={s} onClick={() => send(s)} className="block w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-slate-700 hover:border-emerald-400 hover:bg-emerald-50">
                       {s}
                     </button>
                   ))}
-                {!ai.enabled && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Set GEMINI_API_KEY (or ANTHROPIC_API_KEY / OPENAI_API_KEY) on the server to enable the assistant.</p>}
+                {!ai.enabled && <AiEnable />}
               </div>
             )}
             {msgs.map((m, i) => (
@@ -108,7 +119,7 @@ export function AskSettle() {
             ))}
             {busy && (
               <div className="flex items-center gap-2 text-xs text-slate-500">
-                <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> Thinking and running the tax engine…
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> {ai.mode === "local" ? "On-device model thinking (up to a minute without WebGPU)…" : "Thinking and running the tax engine…"}
               </div>
             )}
             <div ref={endRef} />
@@ -120,8 +131,8 @@ export function AskSettle() {
             }}
             className="flex gap-2 border-t border-slate-100 p-3"
           >
-            <input value={text} onChange={(e) => setText(e.target.value)} disabled={!ai.enabled} placeholder={ai.enabled ? "e.g. What if the funeral cost £6,000?" : "AI not configured"} className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 disabled:bg-slate-50" />
-            <button disabled={!ai.enabled || busy || !text.trim()} className="rounded-lg bg-emerald-600 px-3 text-white hover:bg-emerald-700 disabled:bg-slate-300" aria-label="Send">
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. What if the house is worth £450,000?" className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-emerald-500 disabled:bg-slate-50" />
+            <button disabled={busy || !text.trim()} className="rounded-lg bg-emerald-600 px-3 text-white hover:bg-emerald-700 disabled:bg-slate-300" aria-label="Send">
               <Send className="h-4 w-4" />
             </button>
           </form>

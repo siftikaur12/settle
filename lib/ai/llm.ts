@@ -2,10 +2,9 @@ import "server-only";
 
 export type Provider = "gemini" | "anthropic" | "openai";
 
-export interface ChatMessage {
-  role: "user" | "assistant";
-  content: string;
-}
+import type { ChatMessage } from "./tasks";
+export type { ChatMessage } from "./tasks";
+export { parseJson } from "./tasks";
 
 const DEFAULT_MODEL: Record<Provider, string> = {
   gemini: "gemini-2.5-flash",
@@ -86,11 +85,4 @@ export async function complete(system: string, messages: ChatMessage[], opts: { 
   if (!r.ok) throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const d = await r.json();
   return d.choices?.[0]?.message?.content ?? "";
-}
-
-export function parseJson<T>(text: string): T {
-  const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  return JSON.parse(start >= 0 ? cleaned.slice(start, end + 1) : cleaned) as T;
 }

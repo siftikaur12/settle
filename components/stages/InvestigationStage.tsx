@@ -50,18 +50,16 @@ export function InvestigationStage() {
             <Bot className="h-4 w-4 text-emerald-400" /> Live Agent Investigation Log
           </div>
           <div className="flex items-center gap-3">
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${(isDemo ? aiRun.status === "done" : ai.enabled) ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${(isDemo ? aiRun.status !== "failed" && aiRun.status !== "idle" : ai.enabled) ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-300"}`}>
               {isDemo
                 ? aiRun.status === "done"
-                  ? `AI · ${aiRun.model?.split(":").pop()}${aiRun.note ? " · cached" : ""}`
+                  ? `SCRIPTED + AI CHECK · ${aiRun.model?.split(":").pop()}`
                   : aiRun.status === "running"
-                    ? "AI · reasoning…"
-                    : aiRun.status === "failed"
-                      ? "SCRIPTED · no AI key"
-                      : "AI"
+                    ? "SCRIPTED + AI checking…"
+                    : "SCRIPTED · AI off"
                 : ai.enabled
-                  ? `AI · ${ai.model}`
-                  : "RULES · no AI key"}
+                  ? `RULES + AI · ${ai.model}`
+                  : "RULES · AI off"}
             </span>
             {phase === "running" && (
               <button onClick={skipAnimation} className="text-xs text-slate-400 hover:text-slate-200">
